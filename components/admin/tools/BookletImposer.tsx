@@ -6,7 +6,7 @@ import { confirmDialog } from "@/components/ui/dialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Download, ImagePlus, RefreshCw, RotateCcw, Upload, X } from "lucide-react";
 import { BOOKLET_PAGE_CM, BOOKLET_SHEET, cmToPx } from "@/lib/printSpecs";
-import { impose, impositionZipName, printGuide, sideFileName, sideLabel } from "@/lib/imposition";
+import { impose, impositionZipName, printGuide, sideFileName, sideLabel, type ImposeMode } from "@/lib/imposition";
 import { ACCEPT_IMG, LOW_DPI, canvasToJpeg, drawFit, effectiveDpi, fitScale, loadImage, newCanvas, saveZip, type LoadedImage } from "@/lib/imageTools";
 import { Button, Card, Select, toast } from "@/components/admin/ui";
 import { cx } from "@/components/admin/styles";
@@ -34,6 +34,7 @@ export function BookletImposer() {
   const [n, setN] = useState<number | null>(null);
   const [pages, setPages] = useState<(LoadedImage | null)[]>([]);
   const [fit, setFit] = useState<Fit>("cover");
+  const [mode, setMode] = useState<ImposeMode>("print"); // Dàn trang in (gáy giữa) · Dàn trang scan (theo thứ tự đọc)
   const [modal, setModal] = useState(false);
   const [busy, setBusy] = useState(false);
   const all = useRef<LoadedImage[]>([]);
@@ -41,14 +42,14 @@ export function BookletImposer() {
   useEffect(() => () => all.current.forEach((x) => URL.revokeObjectURL(x.url)), []);
   const track = (list: LoadedImage[]) => { all.current.push(...list); return list; };
 
-  const sides = useMemo(() => (n ? impose(n) : []), [n]);
+  const sides = useMemo(() => (n ? impose(n, mode) : []), [n, mode]);
   const filled = pages.filter(Boolean).length;
 
   function start(count: number) { setN(count); setPages(Array(count).fill(null)); setModal(true); }
   async function reset() {
     if (pages.some(Boolean) && !(await confirmDialog({ title: "Làm lại từ đầu?", message: "Tất cả ảnh đã thêm sẽ bị xoá khỏi bảng dàn trang.", confirmText: "Xoá hết ảnh", danger: true }))) return;
     all.current.forEach((x) => URL.revokeObjectURL(x.url)); all.current = [];
-    setN(null); setPages([]); setFit("cover");
+    setN(null); setPages([]); setFit("cover"); setMode("print");
   }
   async function setPageFile(i: number, f: File) {
     const [img] = track([await loadImage(f)]);
@@ -74,8 +75,8 @@ export function BookletImposer() {
         if (R) drawFit(ctx, R.el, half, 0, half, H, fit);
         files.push({ name: sideFileName(s), blob: await canvasToJpeg(c) });
       }
-      files.push({ name: "HUONG-DAN-IN.txt", blob: new Blob([printGuide(n)], { type: "text/plain;charset=utf-8" }) });
-      await saveZip(files, impositionZipName(n));
+      files.push({ name: "HUONG-DAN-IN.txt", blob: new Blob([printGuide(n, mode)], { type: "text/plain;charset=utf-8" }) });
+      await saveZip(files, impositionZipName(n, mode));
       toast("Đã tải xuống");
     } catch (e) { toast(e instanceof Error ? e.message : "Xuất file thất bại", "err"); }
     setBusy(false);
@@ -124,7 +125,13 @@ export function BookletImposer() {
       </Card>
 
       {/* ---------- Bước 4 ---------- */}
-      <Card title="Bước 4 · Xem trước dàn trang in" description="Mỗi tờ in 24 × 12 cm ghép 2 trang. Đường gáy ở giữa chỉ để xem, không in ra.">
+      <Card title={mode === "scan" ? "Bước 4 · Xem trước dàn trang scan" : "Bước 4 · Xem trước dàn trang in"}
+        description={mode === "scan" ? `Mỗi file 24 × 12 cm ghép 2 trang theo thứ tự đọc: ${n}-1, 2-3, 4-5…` : "Mỗi tờ in 24 × 12 cm ghép 2 trang. Đường gáy ở giữa chỉ để xem, không in ra."}
+        actions={<div className="inline-flex rounded-[8px] border border-[#e5e5e7] bg-white p-0.5 text-[13px]">
+          {([["print", "Dàn trang in"], ["scan", "Dàn trang scan"]] as const).map(([k, l]) => (
+            <button key={k} type="button" onClick={() => setMode(k)} className={cx("rounded-[6px] px-3 py-1.5 font-medium", mode === k ? "bg-[#fff0f6] text-[#ff5fa2]" : "text-[#52525b]")}>{l}</button>
+          ))}
+        </div>}>
         <ul className="grid gap-4 md:grid-cols-2">
           {sides.map((s) => (
             <li key={s.index}>
