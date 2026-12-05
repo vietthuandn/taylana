@@ -408,7 +408,7 @@ function OrderCard({ o, packs, addons, slots, stat, batchId, thumbs, itemOf, sel
                       {w && <AlertTriangle size={13} className="absolute right-0.5 top-0.5 text-[#f59e0b] drop-shadow" />}
                       <input id={`up-${o.id}-${s.key}`} type="file" accept="image/*" className="sr-only" onClick={(e) => e.stopPropagation()} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onDropSlot(s.key, f); }} />
                     </div>
-                    <figcaption className="mt-0.5 max-w-[110px] truncate text-[10px] text-[#71717a]">{s.label}</figcaption>
+                    <figcaption className="mt-0.5 max-w-[110px] truncate text-[10px] text-[#71717a]">{s.instLabel && s.label.startsWith(`${s.instLabel} · `) ? s.label.slice(s.instLabel.length + 3) : s.label}</figcaption>
                   </figure>
                 );
               })}
