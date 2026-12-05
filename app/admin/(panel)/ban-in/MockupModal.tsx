@@ -2,7 +2,9 @@
 /* Bàn in → "Xem mockup" của 1 đơn: dùng lại bộ ghép cảnh mẫu hệ thống (lib/mockup/system — như trang Xem Mockup) với ảnh của
    đơn (lấy từ máy, IndexedDB): 3 bố cục Lưới · Chồng · Một (+ chọn món) và các màu nền. Không có 3D. */
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { Download, X } from "lucide-react";
+import { saveBlob, saveZip } from "@/lib/imageTools";
+import { Button } from "@/components/admin/ui";
 import { GRADIENTS, paintBackground, type Gradient } from "@/lib/mockup/backgrounds";
 import { defaultGlass } from "@/lib/mockup/types";
 import { itemsOf, renderSystem, type SystemArrange, type SystemInput, type SystemItem } from "@/lib/mockup/system/compose";
@@ -57,6 +59,23 @@ export function MockupModal({ o, pack, batchId, items, onClose }: { o: Order; pa
     })();
     return () => { off = true; };
   }, [input, arrange, single, bg]);
+  // tải về (2400 px, JPG): kiểu đang xem · hoặc tất cả kiểu (.zip) để gửi khách
+  const [busy, setBusy] = useState("");
+  const shot = (a: SystemArrange, sg: SystemItem) => new Promise<Blob>((res, rej) => renderSystem(2400, input!, { arrange: a, single: sg, seed: 1, tray: "clear", glass: defaultGlass }, (ctx, w, h) => paintBackground(ctx, w, h, { kind: "gradient", g: bg })).toBlob((b) => (b ? res(b) : rej(new Error("Không xuất được ảnh"))), "image/jpeg", 0.92));
+  const base = `Mockup-${o.seq}-${(o.username || o.order_code || "don").replace(/[^\w-]+/g, "-")}`;
+  async function downloadOne() {
+    if (!input) return; setBusy("one");
+    try { await loadSprites(); saveBlob(await shot(arrange, single), `${base}${arrange === "single" ? `-${single}` : `-${arrange}`}.jpg`); } finally { setBusy(""); }
+  }
+  async function downloadAll() {
+    if (!input) return; setBusy("all");
+    try {
+      await loadSprites();
+      const files = [{ name: `${base}-luoi.jpg`, blob: await shot("grid", single) }, { name: `${base}-chong.jpg`, blob: await shot("stack", single) }];
+      for (const k of itemsOf(input)) files.push({ name: `${base}-${k}.jpg`, blob: await shot("single", k) });
+      await saveZip(files, `${base}.zip`);
+    } finally { setBusy(""); }
+  }
   const chip = (on: boolean) => cx("h-8 rounded-full border px-3 text-[13px] font-medium", on ? "border-[#ff5fa2] bg-[#fff0f6] text-[#ff5fa2]" : "border-[#e5e5e7] text-[#52525b] hover:border-[#a1a1aa]");
   return (
     <div className="fixed inset-0 z-[80] grid place-items-center bg-black/60 p-4" role="dialog" aria-modal onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -77,7 +96,11 @@ export function MockupModal({ o, pack, batchId, items, onClose }: { o: Order; pa
         <div className="mt-2 flex flex-wrap gap-1.5">
           {GRADIENTS.map((g) => <button key={g.id} type="button" onClick={() => setBg(g)} title={g.name} aria-label={g.name} className={cx("h-8 w-8 rounded-full border-2", bg.id === g.id ? "border-[#ff5fa2]" : "border-white ring-1 ring-[#e5e5e7]")} style={{ background: `linear-gradient(${g.angle}deg, ${g.stops.join(", ")})` }} />)}
         </div>
-        <p className="mt-2 text-[12px] text-[#a1a1aa]">Ô chưa có ảnh hiện trống trên mockup.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <p className="mr-auto text-[12px] text-[#a1a1aa]">Ô chưa có ảnh hiện trống trên mockup.</p>
+          <Button variant="secondary" size="sm" icon={<Download size={14} />} loading={busy === "all"} disabled={!input || !!busy} onClick={downloadAll}>Tải tất cả kiểu (.zip)</Button>
+          <Button size="sm" icon={<Download size={14} />} loading={busy === "one"} disabled={!input || !!busy} onClick={downloadOne}>Tải ảnh này</Button>
+        </div>
       </div>
     </div>
   );
