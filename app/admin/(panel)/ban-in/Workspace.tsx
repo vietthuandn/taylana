@@ -70,12 +70,14 @@ export function Workspace({ batchId, packs }: { batchId: string; packs: Pack[] }
         const f = await getFile(k).catch(() => undefined);
         if (stop) return;
         if (!f) { setThumbs((m) => (m[k] === "" ? m : { ...m, [k]: "" })); continue; }
-        const u = await thumbUrl(k, f.blob, f.at);
+        // đã căn chỉnh → ảnh thu nhỏ là phần đã cắt (giống bản in)
+        const o = orders.find((x) => x.id === it.order_id), sl = o ? slotsFor(o).find((x) => x.key === it.slot) : undefined;
+        const u = await thumbUrl(k, f.blob, f.at, it.adj && sl ? { w: sl.w, h: sl.h, rot: it.rot, adj: it.adj } : null);
         if (!stop) setThumbs((m) => (m[k] === u ? m : { ...m, [k]: u }));
       }
     })();
     return () => { stop = true; };
-  }, [items, batchId]);
+  }, [items, batchId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const packOf = useCallback((o: Order) => packs.find((p) => p.id === packsOf(o)[0]?.id) ?? null, [packs]);
   const slotsFor = useCallback((o: Order) => slotsOf(o, packs, addons), [packs, addons]);
@@ -359,7 +361,7 @@ function OrderCard({ o, packs, addons, slots, stat, batchId, thumbs, itemOf, sel
                       className={cx("relative cursor-pointer overflow-hidden border-[1.5px] bg-[#f4f4f5]", s.shape === "disc" ? "rounded-full" : s.shape === "rounded" ? "rounded-[8px]" : "rounded-[3px]", over === s.key ? "border-[#ff5fa2]" : url ? (w ? "border-[#f59e0b]" : "border-[#e5e5e7]") : "border-dashed border-[#d4d4d8]")}
                       style={tileStyle(s)}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      {url ? <img src={url} alt="" className="h-full w-full object-cover" style={{ transform: it?.rot ? `rotate(${it.rot}deg)` : undefined }} draggable={false} />
+                      {url ? <img src={url} alt="" className="h-full w-full object-cover" style={{ transform: it?.rot && !it.adj ? `rotate(${it.rot}deg)` : undefined }} draggable={false} />
                         : <span className="grid h-full place-items-center text-[#a1a1aa]"><Upload size={14} /></span>}
                       {url && <span className="pointer-events-none absolute inset-0" style={{ boxShadow: `inset 0 0 0 ${Math.max(1, (BLEED_MM / s.h) * 76)}px rgba(255,255,255,0.55)` }} />}
                       {s.shape === "disc" && <span className="pointer-events-none absolute left-1/2 top-1/2 h-[13%] w-[13%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#d4d4d8] bg-white" />}

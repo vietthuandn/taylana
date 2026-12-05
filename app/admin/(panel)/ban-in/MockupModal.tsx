@@ -8,7 +8,8 @@ import { defaultGlass } from "@/lib/mockup/types";
 import { itemsOf, renderSystem, type SystemArrange, type SystemInput, type SystemItem } from "@/lib/mockup/system/compose";
 import { loadSprites } from "@/lib/mockup/system/sprites";
 import { fileKey, getFile } from "@/lib/printShop/files";
-import type { Item, Order, Pack } from "@/lib/printShop/types";
+import type { Adj, Item, Order, Pack } from "@/lib/printShop/types";
+import { croppedCanvas } from "@/lib/printShop/img";
 import { cx } from "@/components/admin/styles";
 
 const ARR: [SystemArrange, string][] = [["grid", "Lưới"], ["stack", "Chồng"], ["single", "Một món"]];
@@ -16,9 +17,11 @@ const ITEM: Record<SystemItem, string> = { closed: "Hộp đóng", open: "Hộp 
 type Img = HTMLImageElement;
 
 /** ảnh của ô (đã xoay theo Bàn in) → canvas dùng như ảnh cho bộ ghép cảnh */
-async function imgOf(batch: string, order: string, slot: string, rot: number): Promise<Img | undefined> {
+async function imgOf(batch: string, order: string, slot: string, rot: number, adj?: Adj | null): Promise<Img | undefined> {
   const f = await getFile(fileKey(batch, order, slot)).catch(() => undefined);
   if (!f) return undefined;
+  // đã căn chỉnh (kéo / phóng) → dùng đúng phần đã cắt như bản in
+  if (adj) { const base = slot.replace(/^p\d+:/, ""), [w, h] = base.startsWith("b") ? [150, 117] : [120, 120]; return (await croppedCanvas(f.blob, w, h, rot, adj).catch(() => undefined)) as unknown as Img | undefined; }
   const b = await createImageBitmap(f.blob).catch(() => null);
   if (!b) return undefined;
   const k = Math.min(1, 1600 / Math.max(b.width, b.height)), sw = rot % 180 !== 0;
@@ -36,7 +39,7 @@ export function MockupModal({ o, pack, batchId, items, onClose }: { o: Order; pa
   const [url, setUrl] = useState("");
   useEffect(() => {
     (async () => {
-      const get = (s: string) => { const it = items.find((i) => i.slot === s); return it ? imgOf(batchId, o.id, s, it.rot) : Promise.resolve(undefined); };
+      const get = (s: string) => { const it = items.find((i) => i.slot === s); return it ? imgOf(batchId, o.id, s, it.rot, it.adj) : Promise.resolve(undefined); };
       const front = pack?.front ?? 0;
       const pages = front >= 4 ? await Promise.all(Array.from({ length: front }, (_, i) => get(`f${i + 1}`))) : [];
       const [f1, f2, b1, b2, d] = await Promise.all([get("f1"), get("f2"), get("b1"), get("b2"), get("d")]);

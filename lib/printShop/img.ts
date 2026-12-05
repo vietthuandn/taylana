@@ -1,4 +1,6 @@
 "use client";
+import { drawAdj } from "./pdf";
+import type { Adj } from "./types";
 /* Bàn in — ảnh trên máy: kích thước, ảnh thu nhỏ (bộ nhớ đệm), đọc thư mục / file .zip kéo thả, ghép thư mục ↔ đơn. */
 import { fold } from "./types";
 
@@ -8,12 +10,23 @@ export async function dims(blob: Blob) {
 }
 const thumbs = new Map<string, Promise<string>>();
 /** ảnh thu nhỏ (~360px, JPEG) — nhớ theo khoá + thời điểm lưu */
-export function thumbUrl(key: string, blob: Blob, at: number) {
-  const k = `${key}@${at}`;
+/** ảnh của ô ĐÃ CẮT theo căn chỉnh (xoay + xê dịch + phóng) đúng tỉ lệ khung w × h mm — giống hệt bản in */
+export async function croppedCanvas(blob: Blob, w: number, h: number, rot: number, adj: Adj | null | undefined, maxPx = 1600) {
+  const b = await createImageBitmap(blob);
+  const W = w >= h ? maxPx : Math.round((maxPx * w) / h), H = w >= h ? Math.round((maxPx * h) / w) : maxPx;
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d")!; x.fillStyle = "#ffffff"; x.fillRect(0, 0, W, H);
+  drawAdj(x, b, W, H, rot, adj); b.close();
+  return c;
+}
+/** crop: có căn chỉnh → ảnh thu nhỏ là phần đã cắt (đã xoay sẵn) */
+export function thumbUrl(key: string, blob: Blob, at: number, crop?: { w: number; h: number; rot: number; adj: Adj } | null) {
+  const k = `${key}@${at}${crop ? `#${crop.rot}:${crop.adj.x.toFixed(4)},${crop.adj.y.toFixed(4)},${crop.adj.z.toFixed(4)}` : ""}`;
   let p = thumbs.get(k);
   if (!p) {
     p = (async () => {
       try {
+        if (crop) { const c = await croppedCanvas(blob, crop.w, crop.h, crop.rot, crop.adj, 360); return await new Promise<string>((res) => c.toBlob((x) => res(x ? URL.createObjectURL(x) : URL.createObjectURL(blob)), "image/jpeg", 0.85)); }
         const b = await createImageBitmap(blob), s = Math.min(1, 360 / Math.max(b.width, b.height));
         const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(b.width * s)); c.height = Math.max(1, Math.round(b.height * s));
         c.getContext("2d")!.drawImage(b, 0, 0, c.width, c.height); b.close();
