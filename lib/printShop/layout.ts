@@ -13,8 +13,9 @@ export type Profile = {
   backRotate: boolean; // xoay mặt sau 180°
   reverseBack: boolean; // in mặt sau theo thứ tự ngược (máy ra giấy úp mặt)
   feedFaceUp: boolean; // khay giấy: mặt sẽ in hướng lên
+  packCards: boolean; // nhét card (photocard) vào cột trống bên hông tờ bìa trước A4 — tiết kiệm giấy
 };
-export const DEFAULT_PROFILE: Profile = { bleed: 0, innerGrow: 1, marks: true, backDx: 0, backDy: 0, flip: "long", backRotate: false, reverseBack: false, feedFaceUp: true };
+export const DEFAULT_PROFILE: Profile = { bleed: 0, innerGrow: 1, marks: true, backDx: 0, backDy: 0, flip: "long", backRotate: false, reverseBack: false, feedFaceUp: true, packCards: true };
 const PKEY = "ban-in-profile-v2"; // v2: bỏ lề tràn mặc định
 export function loadProfile(): Profile { try { return { ...DEFAULT_PROFILE, ...JSON.parse(localStorage.getItem(PKEY) ?? "{}") }; } catch { return DEFAULT_PROFILE; } }
 export function saveProfile(p: Profile) { try { localStorage.setItem(PKEY, JSON.stringify(p)); } catch { /* bỏ qua */ } }
@@ -83,7 +84,23 @@ function mirror(s: Sheet, pr: Profile): Sheet {
     x: (mx ? s.pw - pl.x - pl.piece.w : pl.x) + pr.backDx, y: (mx ? pl.y : s.ph - pl.y - pl.piece.h) + pr.backDy })) };
 }
 /** các bước của 1 nhóm. Nhóm 2 hình / A4 bị LẺ 1 cái → cái lẻ in riêng trên A5 (hàng riêng "· lẻ (A5)") */
-function stepsFor(key: string, g: GroupKey, pieces: Piece[], merge: boolean, pr: Profile): { title: string; steps: Step[] }[] {
+/** tờ bìa trước A4 dọc (2 bìa 12 × 12 xếp dọc): dồn bìa sang trái, cột bên phải nhét card (vd 5,5 × 8,5 cm) — lấy dần từ pool */
+const SIDE_M = 9, SIDE_GAP = 14, SIDE_TOP = 8, SIDE_BOTTOM = 18; // chừa vạch cắt (6 mm) + chữ ghi chú dưới hình, lề máy in
+function packCardsInto(sheet: Sheet, pool: Piece[]) {
+  if (!pool.length || sheet.places.some((p) => p.piece.w !== 120 || p.piece.h !== 120)) return 0;
+  const colX = SIDE_M + 120 + SIDE_GAP, room = sheet.pw - SIDE_M - colX;
+  const c0 = pool.find((c) => c.w <= room && c.h <= sheet.ph - SIDE_TOP - SIDE_BOTTOM);
+  if (!c0) return 0;
+  const n = Math.floor((sheet.ph - SIDE_TOP - SIDE_BOTTOM + SIDE_GAP) / (c0.h + SIDE_GAP));
+  const take: Piece[] = [];
+  for (let i = 0; i < pool.length && take.length < n;) { if (pool[i].w === c0.w && pool[i].h === c0.h) take.push(...pool.splice(i, 1)); else i++; }
+  if (!take.length) return 0;
+  for (const p of sheet.places) p.x = SIDE_M;
+  const total = take.length * c0.h + (take.length - 1) * SIDE_GAP, y0 = SIDE_TOP + (sheet.ph - SIDE_TOP - SIDE_BOTTOM - total) / 2;
+  take.forEach((piece, j) => sheet.places.push({ piece, side: 0, x: colX, y: y0 + j * (c0.h + SIDE_GAP), rot180: false }));
+  return take.length;
+}
+function stepsFor(key: string, g: GroupKey, pieces: Piece[], merge: boolean, pr: Profile, pool: Piece[] = []): { title: string; steps: Step[] }[] {
   if (!pieces.length) return [];
   const name = GROUPS.find((x) => x.key === g)!.name, out: { title: string; steps: Step[] }[] = [];
   const bySize = new Map<string, Piece[]>();
@@ -100,7 +117,8 @@ function stepsFor(key: string, g: GroupKey, pieces: Piece[], merge: boolean, pr:
     const cap = slotsOn(paperOf(g, merge), list[0].w, list[0].h, pr.bleed).length;
     if (merge && cap === 2 && list.length % 2 === 1) { main.push(...list.slice(0, -1)); odd.push(list[list.length - 1]); } else main.push(...list);
   }
-  const make = (k: string, title: string, ps: Piece[], m: boolean | Paper) => {
+  const make = (k: string, title0: string, ps: Piece[], m: boolean | Paper) => {
+    let title = title0;
     if (!ps.length) return;
     const paper = typeof m === "object" ? m : paperOf(g, m), fronts: Sheet[] = [], sizes = new Map<string, Piece[]>();
     for (const p of ps) sizes.set(`${p.w}x${p.h}`, [...(sizes.get(`${p.w}x${p.h}`) ?? []), p]);
@@ -108,7 +126,12 @@ function stepsFor(key: string, g: GroupKey, pieces: Piece[], merge: boolean, pr:
       const pos = slotsOn(paper, list[0].w, list[0].h, g === "disc" ? 0 : pr.bleed), cap = Math.max(1, pos.length);
       for (let i = 0; i < list.length; i += cap) fronts.push({ pw: paper.pw, ph: paper.ph, paper: paper.name, places: list.slice(i, i + cap).map((piece, j) => ({ piece, side: 0, x: pos[j].x, y: pos[j].y, rot180: false })) });
     }
-    const ids = [...new Set(ps.map((p) => p.order.id))], two = ps.some((p) => p.sides.length > 1);
+    // bìa trước gộp A4: nhét card vào chỗ trống bên hông (card dư thì in ở nhóm Card như thường)
+    let packed = 0;
+    if (g === "front" && pr.packCards && paper.name === "A4 dọc") for (const sh of fronts) packed += packCardsInto(sh, pool);
+    const used = fronts.flatMap((sh) => sh.places.map((p) => p.piece));
+    if (packed) title = `${title} + card`;
+    const ids = [...new Set(used.map((p) => p.order.id))], two = used.some((p) => p.sides.length > 1);
     const steps: Step[] = [{ key: `${k}|front`, group: g, kind: "front", title: two ? `${title} · Mặt trước` : title, sheets: fronts, orderIds: ids,
       note: g === "disc" ? "In bằng khay CD của máy in: mỗi đĩa 1 trang PDF 12 × 12 cm (không khoét lỗ)." : undefined }];
     if (two) {
@@ -129,10 +152,12 @@ export function plan(orders: Order[], slotsFor: (o: Order) => Slot[], mode: "gro
   const all = orders.flatMap((o) => piecesOf(o, slotsFor(o), (s) => has(o, s)));
   const sections: { title: string; steps: Step[] }[] = [];
   if (mode === "group") {
-    for (const g of GROUPS) sections.push(...stepsFor(`g|${g.key}`, g.key, all.filter((p) => p.group === g.key), merge, pr));
+    const pool = all.filter((p) => p.group === "card"); // card chưa nhét vào tờ bìa trước (bị lấy dần)
+    for (const g of GROUPS) sections.push(...stepsFor(`g|${g.key}`, g.key, g.key === "card" ? pool : all.filter((p) => p.group === g.key), merge, pr, pool));
   } else {
     for (const o of orders) {
-      const ps = all.filter((p) => p.order.id === o.id), steps = GROUPS.flatMap((g) => stepsFor(`o|${o.id}|${g.key}`, g.key, ps.filter((p) => p.group === g.key), merge, pr).flatMap((x) => x.steps));
+      const ps = all.filter((p) => p.order.id === o.id), pool = ps.filter((p) => p.group === "card");
+      const steps = GROUPS.flatMap((g) => stepsFor(`o|${o.id}|${g.key}`, g.key, g.key === "card" ? pool : ps.filter((p) => p.group === g.key), merge, pr, pool).flatMap((x) => x.steps));
       if (steps.length) sections.push({ title: `#${o.seq} ${o.username || o.order_code}`, steps });
     }
   }

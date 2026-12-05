@@ -80,6 +80,7 @@ export function Queue({ batch, orders, packs, addons, items, slotsFor, onBatch, 
               <label className="flex items-center gap-2"><input type="checkbox" checked={pr.marks} onChange={(e) => P("marks", e.target.checked)} className="accent-[#ff5fa2]" /> Vạch cắt</label>
               <label className="flex items-center gap-2"><input type="checkbox" checked={pr.backRotate} onChange={(e) => P("backRotate", e.target.checked)} className="accent-[#ff5fa2]" /> Xoay mặt sau 180°</label>
               <label className="flex items-center gap-2"><input type="checkbox" checked={pr.reverseBack} onChange={(e) => P("reverseBack", e.target.checked)} className="accent-[#ff5fa2]" /> In mặt sau thứ tự ngược</label>
+              <label className="flex items-center gap-2" title="Tờ A4 in 2 bìa trước: dồn bìa sang trái, cột trống bên phải in card (tiết kiệm giấy)"><input type="checkbox" checked={pr.packCards} onChange={(e) => P("packCards", e.target.checked)} className="accent-[#ff5fa2]" /> Nhét card vào hông tờ bìa trước</label>
               <label className="flex items-center gap-2"><input type="checkbox" checked={pr.feedFaceUp} onChange={(e) => P("feedFaceUp", e.target.checked)} className="accent-[#ff5fa2]" /> Khay: mặt sẽ in hướng lên</label>
             </div>
           )}
