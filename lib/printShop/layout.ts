@@ -29,7 +29,8 @@ export type Step = { key: string; group: GroupKey; kind: "front" | "flip" | "bac
 /** vật in của 1 đơn (đã nhân số lượng). has: ô có ảnh — ô không bắt buộc (mặt đĩa) chưa có ảnh thì bỏ khỏi hàng đợi */
 export function piecesOf(o: Order, slots: Slot[], has: (slot: string) => boolean = () => true): Piece[] {
   const out: Piece[] = [], by = new Map<string, Slot[]>();
-  for (const s of slots) { if (s.optional && !has(s.key)) continue; by.set(s.piece, [...(by.get(s.piece) ?? []), s]); }
+  // mặt đĩa không in ở Bàn in (chỉ xem / mockup)
+  for (const s of slots) { if (s.group === "disc" || (s.optional && !has(s.key))) continue; by.set(s.piece, [...(by.get(s.piece) ?? []), s]); }
   for (const [piece, all] of by) {
     // chỉ in phần đã có ảnh: món lẻ thiếu 1 mặt → in mặt đã có (thành 1 mặt), chưa có mặt nào → bỏ;
     // vật in của gói (booklet, bìa) phải đủ mọi mặt / trang mới in

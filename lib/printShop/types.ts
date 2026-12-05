@@ -13,7 +13,9 @@ export type PackQty = { id: string; qty: number };
 /** các gói của đơn (đọc cả dữ liệu cũ package_id + qty) */
 export const packsOf = (o: Pick<Order, "packs" | "package_id" | "qty">): PackQty[] =>
   o.packs?.length ? o.packs : o.package_id ? [{ id: o.package_id, qty: Math.max(1, o.qty || 1) }] : [];
-export type Item = { id: string; order_id: string; slot: string; file_name: string; w: number; h: number; rot: number };
+export type Item = { id: string; order_id: string; slot: string; file_name: string; w: number; h: number; rot: number; adj?: Adj | null };
+/** căn chỉnh ảnh trong ô: x, y = dịch tâm ảnh theo tỉ lệ khung (bị kẹp để ảnh luôn phủ kín) · z = phóng to (≥ 1, 1 = vừa phủ kín) */
+export type Adj = { x: number; y: number; z: number };
 export type Addon = { id: string; code: string; name: string; w_cm: number; h_cm: number; sides: string[]; rounded: boolean; group_key: "front" | "back" | "card"; sort_order: number; is_active: boolean };
 export type Rule = { id: string; pattern: string; result: "package" | "addon" | "skip" | "music"; package_id: string | null; package_front: number | null; package_label: string | null; addon_id: string | null; addon_code: string | null; sort_order: number };
 /** gói CD (tuỳ chọn Loại của sản phẩm CD): số trang bìa trước / booklet, số mặt bìa sau, có mặt đĩa */
@@ -27,7 +29,7 @@ export const GROUPS: { key: GroupKey; name: string }[] = [
 export type Slot = { key: string; label: string; group: GroupKey; w: number; h: number; shape: "rect" | "disc" | "rounded"; piece: string; side: number; optional?: boolean; inst?: number; instLabel?: string }; // inst: bản thứ mấy (chia hàng trên thẻ)
 
 /** các ô ảnh của 1 đơn theo các gói (mỗi bản của mỗi gói = 1 bộ ô riêng: "Combo 12tr 1", "Combo 12tr 2"…) + món lẻ.
-   piece = 1 vật in (1 hoặc 2 mặt); side 0 = mặt trước / ngoài, 1 = mặt sau / trong. Mặt đĩa KHÔNG in ở Bàn in.
+   piece = 1 vật in (1 hoặc 2 mặt); side 0 = mặt trước / ngoài, 1 = mặt sau / trong. Mặt đĩa: ô không bắt buộc, KHÔNG in (chỉ xem / mockup).
    Khoá ô: bản 1 = "f1", "b1"… (giữ dữ liệu cũ) · bản thứ k = "p<k>:f1"… · món lẻ = "a:<id>:<lần>:<mặt>" */
 export function slotsOf(o: Pick<Order, "addons" | "packs" | "package_id" | "qty">, packs: Pack[], addons: Addon[]): Slot[] {
   const out: Slot[] = [];
@@ -36,12 +38,14 @@ export function slotsOf(o: Pick<Order, "addons" | "packs" | "package_id" | "qty"
   list.forEach((pack, i) => {
     const pre = i ? `p${i + 1}:` : "", n = (seenName[pack.id] = (seenName[pack.id] ?? 0) + 1);
     const tag = many ? `${pack.name} ${n} · ` : "";
-    const add = (key: string, label: string, group: GroupKey, w: number, h: number, piece: string, side: number) => out.push({ key: pre + key, label: tag + label, group, w, h, shape: "rect", piece: pre + piece, side, inst: i + 1, instLabel: many ? `${pack.name} ${n}` : pack.name });
+    const add = (key: string, label: string, group: GroupKey, w: number, h: number, piece: string, side: number, x: Partial<Slot> = {}) => out.push({ key: pre + key, label: tag + label, group, w, h, shape: "rect", piece: pre + piece, side, inst: i + 1, instLabel: many ? `${pack.name} ${n}` : pack.name, ...x });
     if (pack.front >= 4) for (let k = 1; k <= pack.front; k++) add(`f${k}`, `Trang ${k}`, "booklet", 120, 120, "booklet", 0);
     else if (pack.front === 2) { add("f1", "Bìa trước · ngoài", "front", 120, 120, "front", 0); add("f2", "Bìa trước · trong", "front", 120, 120, "front", 1); }
     else if (pack.front === 1) add("f1", "Bìa trước", "front", 120, 120, "front", 0);
     if (pack.back >= 1) add("b1", "Bìa sau · ngoài", "back", 150, 117, "back", 0);
     if (pack.back >= 2) add("b2", "Bìa sau · trong", "back", 150, 117, "back", 1);
+    // mặt đĩa: KHÔNG bắt buộc, KHÔNG in ở Bàn in — chỉ để xem / làm mockup
+    if (pack.disc) add("d", "Mặt đĩa", "disc", 120, 120, "disc", 0, { shape: "disc", optional: true });
   });
   // món lẻ: mỗi lần chọn = 1 vật in riêng (a:<id>:<lần>:<mặt>)
   const seen: Record<string, number> = {};

@@ -9,13 +9,15 @@ import { AlertTriangle, ArrowLeft, Box, Check, FileText, FolderInput, HardDrive,
 import { DriveImport } from "@/components/drive/DriveImport";
 import { driveEnabled } from "@/lib/drive";
 import { mmToPx } from "@/lib/print";
-import { deleteItem, deleteOrder, getBatch, insertOrders, insertRule, listAddons, listItems, listOrders, listRules, patchOrder, upsertItem } from "@/lib/printShop/db";
+import { deleteItem, deleteOrder, getBatch, insertOrders, insertRule, listAddons, listItems, listOrders, listRules, patchItemAdj, patchOrder, upsertItem } from "@/lib/printShop/db";
+import { drawAdj } from "@/lib/printShop/pdf";
+import { BACK_FOLD, BACK_SPINE, BACK_W } from "@/lib/scrapbook/surface";
 import { delFile, fileKey, getFile, putFile } from "@/lib/printShop/files";
 import { IMG_RE, dims, foldersFromDrop, similar, thumbUrl, type Folder } from "@/lib/printShop/img";
 import { MockupModal } from "./MockupModal";
 import { assign } from "@/lib/printShop/match";
 import { resolve } from "@/lib/printShop/rules";
-import { noMusic, packsOf, slotsOf, type Addon, type Batch, type Item, type Order, type Pack, type Rule, type Slot } from "@/lib/printShop/types";
+import { noMusic, packsOf, slotsOf, type Adj, type Addon, type Batch, type Item, type Order, type Pack, type Rule, type Slot } from "@/lib/printShop/types";
 import { confirmDialog } from "@/components/ui/dialog";
 import { Badge, Button, toast } from "@/components/admin/ui";
 import { cx } from "@/components/admin/styles";
@@ -118,6 +120,7 @@ export function Workspace({ batchId, packs }: { batchId: string; packs: Pack[] }
     await putFile({ key: k, batch: batchId, blob: f, name, at });
     const d = await dims(f);
     const it = await upsertItem({ order_id: o.id, slot, file_name: name, w: d.w, h: d.h, rot: 0 });
+    if (it.adj) { await patchItemAdj(it.id, null).catch(() => undefined); it.adj = null; } // ảnh mới → căn lại từ đầu
     setItems((c) => [...c.filter((x) => !(x.order_id === o.id && x.slot === slot)), it]);
     setThumbs((m) => { const n = { ...m }; delete n[k]; return n; });
   }
@@ -130,7 +133,8 @@ export function Workspace({ batchId, packs }: { batchId: string; packs: Pack[] }
     const it = itemOf(o, slot);
     if (!it) return;
     const n = await upsertItem({ order_id: o.id, slot, file_name: it.file_name, w: it.w, h: it.h, rot: (it.rot + 90) % 360 });
-    setItems((c) => c.map((x) => (x.id === it.id ? n : x)));
+    if (it.adj) await patchItemAdj(it.id, null).catch(() => undefined); // xoay → căn lại từ đầu
+    setItems((c) => c.map((x) => (x.id === it.id ? { ...n, adj: null } : x)));
   }
   /** kéo ảnh từ ô này sang ô khác (cùng / khác đơn) → đổi chỗ */
   async function swap(a: { o: string; s: string }, b: { o: string; s: string }) {
@@ -219,7 +223,8 @@ export function Workspace({ batchId, packs }: { batchId: string; packs: Pack[] }
       {settings && <SettingsModal packs={packs} rules={rules} addons={addons} onRules={setRules} onAddons={setAddons} onClose={() => setSettings(false)} />}
       {driveFor && <DriveImport onClose={() => setDriveFor(null)} onDone={(items, errors) => { const o = driveFor; setDriveFor(null); if (errors.length) toast(`Không tải được ${errors.length} ảnh: ${errors.slice(0, 2).join(" · ")}`, "err"); if (items.length) dropFiles(o, items.map((x) => x.file)); }} />}
       {viewer && <Viewer o={viewer.order} slot={viewer.slot} batchId={batchId} item={itemOf(viewer.order, viewer.slot.key)} onClose={() => setViewer(null)}
-        onReplace={(f) => saveFile(viewer.order, viewer.slot.key, f, f.name)} onRotate={() => rotate(viewer.order, viewer.slot.key)} onDelete={async () => { await removeFile(viewer.order, viewer.slot.key); setViewer(null); }} />}
+        onReplace={(f) => saveFile(viewer.order, viewer.slot.key, f, f.name)} onRotate={() => rotate(viewer.order, viewer.slot.key)} onDelete={async () => { await removeFile(viewer.order, viewer.slot.key); setViewer(null); }}
+        onAdj={async (a) => { const it = itemOf(viewer.order, viewer.slot.key); if (!it) return; try { await patchItemAdj(it.id, a); setItems((c) => c.map((x) => (x.id === it.id ? { ...x, adj: a } : x))); } catch (e) { toast(/adj/.test(String(e)) ? "Cần chạy supabase/migration_ban_in_adj.sql để lưu căn chỉnh ảnh." : String(e), "err"); } }} />}
       {unmatched[0] && (() => {
         const u = unmatched[0], o = orders.find((x) => x.id === u.orderId);
         if (!o) { setUnmatched((c) => c.slice(1)); return null; }
@@ -377,33 +382,63 @@ function OrderCard({ o, packs, addons, slots, stat, batchId, thumbs, itemOf, sel
 }
 
 /** xem to 1 ô: lớp phủ đường cắt + lề tràn, Thay ảnh · Xoay 90° · Xoá */
-function Viewer({ o, slot, batchId, item, onClose, onReplace, onRotate, onDelete }: {
-  o: Order; slot: Slot; batchId: string; item?: Item; onClose: () => void; onReplace: (f: File) => void; onRotate: () => void; onDelete: () => void;
+function Viewer({ o, slot, batchId, item, onClose, onReplace, onRotate, onDelete, onAdj }: {
+  o: Order; slot: Slot; batchId: string; item?: Item; onClose: () => void; onReplace: (f: File) => void; onRotate: () => void; onDelete: () => void; onAdj: (a: Adj | null) => void;
 }) {
-  const [url, setUrl] = useState("");
-  const inRef = useRef<HTMLInputElement>(null);
+  // xem trước ĐÚNG khung in (không lề tràn, không nét cắt) · kéo để xê dịch · phóng to (không nhỏ hơn khung) · lưu khi thả tay
+  const [bmp, setBmp] = useState<ImageBitmap | null>(null);
+  const [adj, setAdj] = useState<Adj>(item?.adj ?? { x: 0, y: 0, z: 1 });
+  const cv = useRef<HTMLCanvasElement>(null), inRef = useRef<HTMLInputElement>(null), drag = useRef<{ x: number; y: number; a: Adj } | null>(null), saveT = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => { setAdj(item?.adj ?? { x: 0, y: 0, z: 1 }); }, [item?.id, item?.rot, item?.file_name]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    let u = "";
-    getFile(fileKey(batchId, o.id, slot.key)).then((f) => { if (f) { u = URL.createObjectURL(f.blob); setUrl(u); } });
-    return () => { if (u) URL.revokeObjectURL(u); };
-  }, [batchId, o.id, slot.key, item?.rot, item?.file_name]);
-  const W = slot.w + BLEED_MM * 2, H = slot.h + BLEED_MM * 2, w = warn(slot, item);
+    let off = false;
+    getFile(fileKey(batchId, o.id, slot.key)).then(async (f) => { if (f && !off) setBmp(await createImageBitmap(f.blob).catch(() => null)); });
+    return () => { off = true; };
+  }, [batchId, o.id, slot.key, item?.file_name]);
+  const CW = 1000, CH = Math.round((CW * slot.h) / slot.w);
+  useEffect(() => {
+    const c = cv.current; if (!c) return;
+    const x = c.getContext("2d")!; x.fillStyle = "#f4f4f5"; x.fillRect(0, 0, CW, CH);
+    if (bmp) drawAdj(x, bmp, CW, CH, item?.rot ?? 0, adj);
+  }, [bmp, adj, item?.rot, CH]);
+  // kẹp dịch theo phóng hiện tại (giống drawAdj) để lưu số đúng
+  const clampAdj = (a: Adj): Adj => {
+    if (!bmp) return a;
+    const r = item?.rot ?? 0, swap = (r / 90) % 2 === 1, bw = swap ? bmp.height : bmp.width, bh = swap ? bmp.width : bmp.height;
+    const z = Math.max(1, Math.min(5, a.z)), k = Math.max(CW / bw, CH / bh) * z, mx = (bw * k - CW) / 2 / CW, my = (bh * k - CH) / 2 / CH;
+    return { z, x: Math.max(-mx, Math.min(mx, a.x)), y: Math.max(-my, Math.min(my, a.y)) };
+  };
+  const commit = (a: Adj) => { clearTimeout(saveT.current); saveT.current = setTimeout(() => onAdj(a.z === 1 && !a.x && !a.y ? null : a), 300); };
+  const set = (a: Adj, save = false) => { const c = clampAdj(a); setAdj(c); if (save) commit(c); };
+  const w = warn(slot, item);
+  // bìa sau: 2 nếp gấp gáy (mặt trong thêm spine) — giống mẫu Back cover
+  const folds = slot.group === "back" ? (slot.side === 1 ? [BACK_FOLD, BACK_FOLD + BACK_SPINE, BACK_W - BACK_FOLD] : [BACK_FOLD, BACK_W - BACK_FOLD]) : [];
   return (
     <div className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4" role="dialog" aria-modal onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="w-full max-w-[760px] rounded-[14px] bg-white p-4 shadow-xl">
         <div className="mb-2 flex items-center gap-2"><p className="text-[15px] font-semibold">#{o.seq} {o.username} · {slot.label}</p><span className="text-[12px] text-[#a1a1aa]">{item?.file_name} · {item?.w}×{item?.h}px</span>
           <button type="button" onClick={onClose} className="ml-auto grid h-8 w-8 place-items-center rounded-[6px] hover:bg-[#f4f4f5]" aria-label="Đóng"><X size={16} /></button></div>
-        <div className="mx-auto max-h-[64dvh]" style={{ aspectRatio: `${W} / ${H}`, maxWidth: `min(100%, calc(64dvh * ${W / H}))` }}>
-          <div className={cx("relative h-full w-full overflow-hidden bg-[#f4f4f5]", slot.shape === "disc" && "rounded-full")}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {url && <img src={url} alt="" className="h-full w-full object-cover" style={{ transform: item?.rot ? `rotate(${item.rot}deg)` : undefined }} />}
-            {/* lề tràn (bị xén) mờ đi + đường cắt */}
-            {([{ left: 0, top: 0, right: 0, height: `${(BLEED_MM / H) * 100}%` }, { left: 0, bottom: 0, right: 0, height: `${(BLEED_MM / H) * 100}%` }, { left: 0, top: 0, bottom: 0, width: `${(BLEED_MM / W) * 100}%` }, { right: 0, top: 0, bottom: 0, width: `${(BLEED_MM / W) * 100}%` }] as React.CSSProperties[]).map((st, i) => <span key={i} className="pointer-events-none absolute bg-white/60" style={st} />)}
-            <span className={cx("pointer-events-none absolute border border-dashed border-[#ff5fa2]", slot.shape === "disc" ? "rounded-full" : slot.shape === "rounded" ? "rounded-[6%]" : "")} style={{ left: `${(BLEED_MM / W) * 100}%`, right: `${(BLEED_MM / W) * 100}%`, top: `${(BLEED_MM / H) * 100}%`, bottom: `${(BLEED_MM / H) * 100}%` }} />
-            {slot.shape === "disc" && <span className="pointer-events-none absolute left-1/2 top-1/2 h-[12.5%] w-[12.5%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-[#ff5fa2]" />}
+        <div className="mx-auto max-h-[64dvh]" style={{ aspectRatio: `${slot.w} / ${slot.h}`, maxWidth: `min(100%, calc(64dvh * ${slot.w / slot.h}))` }}>
+          <div className={cx("relative h-full w-full touch-none overflow-hidden bg-[#f4f4f5]", slot.shape === "disc" && "rounded-full", slot.shape === "rounded" && "rounded-[6%]")}>
+            <canvas ref={cv} width={CW} height={CH} className="block h-full w-full cursor-grab active:cursor-grabbing"
+              onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, a: adj }; }}
+              onPointerMove={(e) => { const d = drag.current; if (!d) return; const r = e.currentTarget.getBoundingClientRect(); set({ ...d.a, x: d.a.x + (e.clientX - d.x) / r.width, y: d.a.y + (e.clientY - d.y) / r.height }); }}
+              onPointerUp={() => { if (drag.current) { drag.current = null; commit(adj); } }}
+              onWheel={(e) => set({ ...adj, z: adj.z * (e.deltaY < 0 ? 1.06 : 1 / 1.06) }, true)} />
+            {folds.map((f, i) => (
+              <span key={i} className="pointer-events-none absolute inset-y-0 border-l border-dashed border-white/90 mix-blend-difference" style={{ left: `${(f / slot.w) * 100}%` }}>
+                <span className="absolute left-1 top-1 whitespace-nowrap rounded-[3px] bg-black/55 px-1 text-[10px] text-white">{slot.side === 1 && i === 1 ? "spine" : "gáy"}</span>
+              </span>
+            ))}
           </div>
         </div>
-        <p className="mt-2 text-[12px] text-[#71717a]">Nét đứt hồng = đường cắt ({slot.w / 10} × {slot.h / 10} cm) · phần mờ bên ngoài = lề tràn {BLEED_MM} mm (bị xén).</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-[12px] text-[#52525b]">
+          <span>Phóng to</span>
+          <input type="range" min={1} max={5} step={0.01} value={adj.z} onChange={(e) => set({ ...adj, z: Number(e.target.value) }, true)} className="w-40 accent-[#ff5fa2]" />
+          <span className="tabular-nums">{Math.round(adj.z * 100)}%</span>
+          <button type="button" onClick={() => set({ x: 0, y: 0, z: 1 }, true)} className="font-medium text-[#ff5fa2]">Căn lại</button>
+          <span className="text-[#a1a1aa]">Kéo ảnh để xê dịch · lăn chuột để phóng (không nhỏ hơn khung){folds.length ? " · nét đứt = nếp gấp gáy" : ""}</span>
+        </div>
         {w && <p className="mt-1 text-[12px] font-medium text-[#b45309]">{w.join(" · ")}</p>}
         <div className="mt-3 flex justify-end gap-2">
           <Button variant="secondary" onClick={() => inRef.current?.click()}>Thay ảnh</Button>

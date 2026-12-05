@@ -7,8 +7,9 @@
 import { PDFDocument, PrintScaling, rgb } from "pdf-lib";
 import { BACK_SPINE_MM } from "@/lib/print";
 import type { Piece, Profile, Sheet } from "./layout";
+import type { Adj } from "./types";
 
-export type ImgSrc = (orderId: string, slot: string) => Promise<{ blob: Blob; rot: number } | null>;
+export type ImgSrc = (orderId: string, slot: string) => Promise<{ blob: Blob; rot: number; adj?: Adj | null } | null>;
 const MM = 72 / 25.4, DPI = 300, pxOf = (mm: number) => Math.max(1, Math.round((mm / 25.4) * DPI));
 const bmpCache = new Map<string, Promise<ImageBitmap | null>>();
 async function bitmap(key: string, blob: Blob) {
@@ -16,18 +17,26 @@ async function bitmap(key: string, blob: Blob) {
   if (!p) { p = createImageBitmap(blob).catch(() => null); bmpCache.set(key, p); if (bmpCache.size > 40) bmpCache.delete(bmpCache.keys().next().value!); }
   return p;
 }
-/** vẽ ảnh phủ kín (cover) vào khung w × h mm, có xoay (độ) */
-async function paint(src: { blob: Blob; rot: number }, key: string, w: number, h: number, rot: number, disc: boolean, scale = 1) {
+/** vẽ ảnh phủ kín (cover) vào khung W × H px, xoay rot (độ), căn chỉnh adj (phóng ≥ 1 + dịch, luôn phủ kín khung) — dùng chung cho xem trước + in */
+export function drawAdj(x: CanvasRenderingContext2D, bmp: CanvasImageSource & { width: number; height: number }, W: number, H: number, rot: number, adj?: Adj | null) {
+  const swap = (((rot % 360) + 360) / 90) % 2 === 1, bw = swap ? bmp.height : bmp.width, bh = swap ? bmp.width : bmp.height;
+  const z = Math.max(1, adj?.z ?? 1), k = Math.max(W / bw, H / bh) * z;
+  const mx = (bw * k - W) / 2, my = (bh * k - H) / 2;
+  const dx = Math.max(-mx, Math.min(mx, (adj?.x ?? 0) * W)), dy = Math.max(-my, Math.min(my, (adj?.y ?? 0) * H));
+  x.save(); x.translate(W / 2 + dx, H / 2 + dy); x.rotate((rot * Math.PI) / 180);
+  x.imageSmoothingQuality = "high"; x.drawImage(bmp, (-bmp.width * k) / 2, (-bmp.height * k) / 2, bmp.width * k, bmp.height * k);
+  x.restore();
+}
+/** vẽ ảnh phủ kín (cover) vào khung w × h mm, có xoay (độ) + căn chỉnh của admin */
+async function paint(src: { blob: Blob; rot: number; adj?: Adj | null }, key: string, w: number, h: number, rot: number, disc: boolean, scale = 1) {
   const bmp = await bitmap(`${key}@${src.blob.size}`, src.blob);
   const W = Math.max(1, Math.round(pxOf(w) * scale)), H = Math.max(1, Math.round(pxOf(h) * scale));
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const x = c.getContext("2d")!; x.fillStyle = "#ffffff"; x.fillRect(0, 0, W, H);
   if (bmp) {
-    x.save(); x.translate(W / 2, H / 2); x.rotate(((src.rot + rot) * Math.PI) / 180);
-    const swap = ((src.rot + rot) / 90) % 2 === 1, bw = swap ? bmp.height : bmp.width, bh = swap ? bmp.width : bmp.height;
-    const k = Math.max(W / bw, H / bh);
-    x.imageSmoothingQuality = "high"; x.drawImage(bmp, (-bmp.width * k) / 2, (-bmp.height * k) / 2, bmp.width * k, bmp.height * k);
-    x.restore();
+    // mặt sau xoay 180° (rot): dịch cũng đảo chiều để giữ đúng chỗ đã căn
+    const a = src.adj && rot % 360 === 180 ? { ...src.adj, x: -src.adj.x, y: -src.adj.y } : src.adj;
+    drawAdj(x, bmp, W, H, src.rot + rot, a);
   }
   if (disc) { x.globalCompositeOperation = "destination-in"; x.beginPath(); x.arc(W / 2, H / 2, Math.min(W, H) / 2, 0, Math.PI * 2); x.fill(); x.globalCompositeOperation = "destination-over"; x.fillStyle = "#ffffff"; x.fillRect(0, 0, W, H); }
   return c;

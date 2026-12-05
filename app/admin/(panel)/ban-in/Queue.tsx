@@ -27,7 +27,7 @@ export function Queue({ batch, orders, packs, addons, items, slotsFor, onBatch, 
   const sections = useMemo(() => plan(list, slotsFor, run.mode, run.merge, pr, (o, s) => items.some((i) => i.order_id === o.id && i.slot === s)), [list, slotsFor, run.mode, run.merge, pr, items]);
   const steps = sections.flatMap((s) => s.steps);
   const done = batch.progress?.done ?? {};
-  const src: ImgSrc = async (o, s) => { const f = await getFile(fileKey(batch.id, o, s)); const it = items.find((i) => i.order_id === o && i.slot === s); return f ? { blob: f.blob, rot: it?.rot ?? 0 } : null; };
+  const src: ImgSrc = async (o, s) => { const f = await getFile(fileKey(batch.id, o, s)); const it = items.find((i) => i.order_id === o && i.slot === s); return f ? { blob: f.blob, rot: it?.rot ?? 0, adj: it?.adj ?? null } : null; };
   useEffect(() => { saveProfile(pr); }, [pr]);
   useEffect(() => {
     let stop = false;

@@ -33,6 +33,8 @@ export async function listItems(orderIds: string[]) {
   return out;
 }
 export const upsertItem = async (v: Omit<Item, "id">) => chk(await sb().from("print_items").upsert(v, { onConflict: "order_id,slot" }).select("*").single()) as Item;
+/** căn chỉnh ảnh (cột adj — cần supabase/migration_ban_in_adj.sql) */
+export const patchItemAdj = async (id: string, adj: Item["adj"]) => { chk(await sb().from("print_items").update({ adj }).eq("id", id)); };
 export const deleteItem = async (order_id: string, slot: string) => { chk(await sb().from("print_items").delete().eq("order_id", order_id).eq("slot", slot)); };
 
 export const listRules = async () => chk(await sb().from("print_variation_rules").select("*").order("sort_order").order("created_at")) as Rule[];
