@@ -9,7 +9,7 @@ import { mmPerPx, spriteBack, spriteClosed, spriteDisc, spriteOpen, sprites, typ
 
 export type SystemPack = "box" | "combo1" | "combo2" | "booklet";
 export type SystemArrange = "grid" | "stack" | "single";
-export type SystemItem = "closed" | "open" | "back" | "booklet" | "disc";
+export type SystemItem = "closed" | "open" | "openEmpty" | "back" | "booklet" | "disc"; // openEmpty = hộp mở, không đĩa (thấy núm giữ đĩa)
 export type SystemInput = {
   pack: SystemPack; frontOut?: Src; frontIn?: Src; backOut?: Src; backIn?: Src; disc?: Src; pages: Src[];
 };
@@ -17,7 +17,7 @@ export type SystemOptions = { arrange: SystemArrange; single: SystemItem; seed: 
 
 /** Các món có trong gói (cho chip "Một món") */
 export function itemsOf(inp: SystemInput): SystemItem[] {
-  const out: SystemItem[] = ["closed", "open"];
+  const out: SystemItem[] = ["closed", "open", "openEmpty"];
   if (inp.pack !== "box") out.push("back");
   if (inp.pack === "booklet") out.push("booklet");
   out.push("disc");
@@ -63,7 +63,7 @@ function objectCanvas(kind: Kind, s: number, inp: SystemInput, o: SystemOptions)
     if (kind === "closed") c = spriteClosed(sp, k, inp.frontOut, inp.backIn, inp.disc ?? null, o.glass);
     else if (kind === "back") c = spriteBack(sp, k, inp.backOut, o.glass);
     else if (kind === "disc") c = spriteDisc(sp, k, inp.disc ?? null);
-    else c = spriteOpen(sp, k, inp.frontIn, inp.backIn, inp.disc ?? null, o.glass); // ảnh PNG luôn có đĩa trong khay
+    else c = spriteOpen(sp, k, inp.frontIn, inp.backIn, inp.disc ?? null, o.glass, kind === "open"); // openBare: khay trống, thấy núm giữ đĩa
     if (cache.size > 40) cache.clear();
     cache.set(key, c);
     return c;
@@ -102,7 +102,7 @@ function rows(list: Kind[][]): Placed[] {
 function layout(inp: SystemInput, o: SystemOptions): Placed[] {
   const p = inp.pack;
   if (o.arrange === "single") {
-    const k: Kind = o.single === "booklet" ? "spread" : o.single;
+    const k: Kind = o.single === "booklet" ? "spread" : o.single === "openEmpty" ? "openBare" : o.single;
     return [{ kind: k, x: 0, y: 0, rot: 0 }];
   }
   if (o.arrange === "stack") {

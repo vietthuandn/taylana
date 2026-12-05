@@ -57,20 +57,24 @@ function card(x: CanvasRenderingContext2D, im: Src, r: { x: number; y: number; w
 // Mặt đĩa: ảnh khách cắt vành khuyên (lỗ in 2,3 cm trên đĩa 12 cm → bán kính ngoài − 1.5%), che luôn vòng hub đen của PNG,
 // giữ viền ngoài, phủ highlight cầu vồng mờ
 const HOLE_RATIO = 2.3 / 12;
+// lỗ giữa của ảnh đĩa PNG nằm CAO hơn tâm vành ngoài ~3% bán kính (đo trên disc.png / open.png) → mặt in lấy tâm theo lỗ,
+// vẫn cắt theo vành ngoài (ảnh vẽ to hơn 1 chút để không hở)
+const HOLE_DY = -0.03;
 function printDisc(x: CanvasRenderingContext2D, im: Src, cx: number, cy: number, r: number, _rIn: number, sp: Sprites) {
-  const rIn = r * HOLE_RATIO;
+  const rIn = r * HOLE_RATIO, hy = cy + r * HOLE_DY, off = Math.abs(r * HOLE_DY);
   const hubOut = sp.sheet.disc.printIn / sp.sheet.disc.r * r + 1; // mép ngoài vòng hub xám đậm của PNG
   if (!im) {
     // chưa có ảnh: giữ đĩa bạc của PNG, chỉ phủ vòng hub đen bằng màu bạc nhạt
-    const g = x.createRadialGradient(cx, cy, rIn, cx, cy, hubOut);
+    const g = x.createRadialGradient(cx, hy, rIn, cx, hy, hubOut);
     g.addColorStop(0, "#e6e8ec"); g.addColorStop(1, "#cfd3da");
-    x.beginPath(); x.arc(cx, cy, hubOut, 0, Math.PI * 2); x.arc(cx, cy, rIn, 0, Math.PI * 2, true);
+    x.beginPath(); x.arc(cx, hy, hubOut, 0, Math.PI * 2); x.arc(cx, hy, rIn, 0, Math.PI * 2, true);
     x.fillStyle = g; x.fill("evenodd");
     return;
   }
   x.save();
-  x.beginPath(); x.arc(cx, cy, r * 0.985, 0, Math.PI * 2); x.arc(cx, cy, rIn, 0, Math.PI * 2, true); x.clip("evenodd");
-  x.drawImage(coverCrop(im, 1, 2400), cx - r, cy - r, r * 2, r * 2);
+  x.beginPath(); x.arc(cx, cy, r * 0.985, 0, Math.PI * 2); x.arc(cx, hy, rIn, 0, Math.PI * 2, true); x.clip("evenodd");
+  const R2 = r + off;
+  x.drawImage(coverCrop(im, 1, 2400), cx - R2, hy - R2, R2 * 2, R2 * 2);
   const d = sp.sheet.disc, k = r / (d.r * d.width);
   x.globalAlpha = 0.12; x.globalCompositeOperation = "screen";
   x.drawImage(sp.disc, cx - d.cx * d.width * k, cy - d.cy * d.height * k, d.width * k, d.height * k);
@@ -131,16 +135,47 @@ export function spriteBack(sp: Sprites, k: number, back: Src, g: GlassSettings):
   glass(x, R(cs, W, H), g);
   return { c, ...anchor(cs, W, H) };
 }
-export function spriteOpen(sp: Sprites, k: number, frontIn: Src, backIn: Src, disc: Src, g: GlassSettings): SpriteOut {
+/** khay KHÔNG đĩa: phủ lại vùng đĩa của PNG bằng tray card + nhựa trong, vẽ núm giữ đĩa (CD holder) ở giữa */
+function emptyTray(x: CanvasRenderingContext2D, backIn: Src, cardBox: { x: number; y: number; w: number; h: number }, cx: number, cy: number, r: number) {
+  const mm = r / 60, hy = cy + r * HOLE_DY; // r = 60 mm (đĩa 12 cm)
+  x.save();
+  x.beginPath(); x.arc(cx, cy, r * 1.02, 0, Math.PI * 2); x.clip();
+  x.fillStyle = "#f3f4f6"; x.fillRect(cx - r * 1.1, cy - r * 1.1, r * 2.2, r * 2.2);
+  card(x, backIn, cardBox);
+  x.fillStyle = "rgba(236,241,245,0.16)"; x.fillRect(cx - r * 1.1, cy - r * 1.1, r * 2.2, r * 2.2); // tấm khay nhựa trong
+  x.restore();
+  // gờ tròn của ổ đĩa
+  x.lineWidth = Math.max(1, 0.9 * mm); x.strokeStyle = "rgba(255,255,255,0.8)"; x.beginPath(); x.arc(cx, cy, r * 1.0, 0, Math.PI * 2); x.stroke();
+  x.lineWidth = Math.max(0.6, 0.35 * mm); x.strokeStyle = "rgba(0,0,0,0.16)"; x.beginPath(); x.arc(cx, cy, r * 1.015, 0, Math.PI * 2); x.stroke();
+  // núm giữ đĩa: đế tròn + 12 ngàm + nút giữa nổi
+  x.save();
+  x.shadowColor = "rgba(0,0,0,0.22)"; x.shadowBlur = 2.5 * mm; x.shadowOffsetY = 0.8 * mm;
+  x.beginPath(); x.arc(cx, hy, 13 * mm, 0, Math.PI * 2); x.fillStyle = "rgba(240,244,248,0.85)"; x.fill();
+  x.restore();
+  x.lineWidth = Math.max(0.5, 0.3 * mm); x.strokeStyle = "rgba(0,0,0,0.18)"; x.beginPath(); x.arc(cx, hy, 13 * mm, 0, Math.PI * 2); x.stroke();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    x.save(); x.translate(cx + Math.cos(a) * 8.6 * mm, hy + Math.sin(a) * 8.6 * mm); x.rotate(a);
+    x.beginPath(); x.roundRect(-2 * mm, -1.3 * mm, 4 * mm, 2.6 * mm, 0.9 * mm);
+    x.fillStyle = "rgba(255,255,255,0.95)"; x.fill(); x.strokeStyle = "rgba(0,0,0,0.2)"; x.stroke();
+    x.restore();
+  }
+  const g = x.createRadialGradient(cx - 2 * mm, hy - 2 * mm, 0.5 * mm, cx, hy, 6.5 * mm);
+  g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#d9dee4");
+  x.beginPath(); x.arc(cx, hy, 6.5 * mm, 0, Math.PI * 2); x.fillStyle = g; x.fill(); x.strokeStyle = "rgba(0,0,0,0.22)"; x.stroke();
+}
+export function spriteOpen(sp: Sprites, k: number, frontIn: Src, backIn: Src, disc: Src, g: GlassSettings, withDisc = true): SpriteOut {
   const s = sp.sheet.open, W = s.width * k, H = s.height * k;
   const { c, x } = canvas(W, H);
   const lid = R(s.lid, W, H), tray = R(s.tray, W, H);
   cover(x, frontIn, lid);
   // tray card mặt trong kéo sang trái phủ dải bản lề phía KHAY (từ đường giữa bản lề); dải phía nắp để nhựa trong
   const cs = R(s.case, W, H), mid = cs.x + cs.w / 2 + 1 * k;
-  card(x, backIn, { x: mid, y: tray.y, w: tray.x + tray.w - mid, h: tray.h });
+  const cardBox = { x: mid, y: tray.y, w: tray.x + tray.w - mid, h: tray.h };
+  card(x, backIn, cardBox);
   x.drawImage(sp.open, 0, 0, W, H);
-  printDisc(x, disc, s.disc.cx * W, s.disc.cy * H, s.disc.r * W, s.disc.printIn * W, sp);
+  if (withDisc) printDisc(x, disc, s.disc.cx * W, s.disc.cy * H, s.disc.r * W, s.disc.printIn * W, sp);
+  else emptyTray(x, backIn, cardBox, s.disc.cx * W, s.disc.cy * H, s.disc.r * W);
   glass(x, R(s.case, W, H), g);
   return { c, ...anchor(s.case, W, H) };
 }

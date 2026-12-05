@@ -12,7 +12,7 @@ import type { Item, Order, Pack } from "@/lib/printShop/types";
 import { cx } from "@/components/admin/styles";
 
 const ARR: [SystemArrange, string][] = [["grid", "Lưới"], ["stack", "Chồng"], ["single", "Một món"]];
-const ITEM: Record<SystemItem, string> = { closed: "Hộp đóng", open: "Hộp mở", back: "Mặt sau", booklet: "Booklet", disc: "Mặt đĩa" };
+const ITEM: Record<SystemItem, string> = { closed: "Hộp đóng", open: "Hộp mở", openEmpty: "Hộp mở, không đĩa", back: "Mặt sau", booklet: "Booklet", disc: "Mặt đĩa" };
 type Img = HTMLImageElement;
 
 /** ảnh của ô (đã xoay theo Bàn in) → canvas dùng như ảnh cho bộ ghép cảnh */

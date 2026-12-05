@@ -36,7 +36,7 @@ const Cd3D = dynamic(() => import("./Cd3D"), { ssr: false, loading: () => <p cla
 const THREE_D = -1;
 const SYSTEM = -2; // "Mẫu hệ thống" (Auto): tự vẽ bằng code, mặc định khi mở trang
 const ARRANGE: [SystemArrange, string][] = [["grid", "Lưới"], ["stack", "Chồng"], ["single", "Một"]];
-const ITEM_LABEL: Record<SystemItem, string> = { closed: "Hộp đóng", open: "Hộp mở", back: "Mặt sau", booklet: "Booklet", disc: "Đĩa" };
+const ITEM_LABEL: Record<SystemItem, string> = { closed: "Hộp đóng", open: "Hộp mở", openEmpty: "Hộp mở, không đĩa", back: "Mặt sau", booklet: "Booklet", disc: "Đĩa" };
 const ratioOf = (bg: BgChoice) => bgRatio(bg);
 
 const toJpeg = (c: HTMLCanvasElement) => new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("Không xuất được ảnh"))), "image/jpeg", 0.92));
