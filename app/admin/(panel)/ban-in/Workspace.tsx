@@ -116,6 +116,42 @@ export function Workspace({ batchId, packs }: { batchId: string; packs: Pack[] }
     }
   }
 
+  /** nhân bản 1 bản của gói (Combo 1 → thêm Combo 2 giống hệt): tăng số lượng gói + chép ảnh (kèm xoay / căn chỉnh) sang bản mới.
+      Các bản của gói khác nằm sau bị dời số thứ tự → chuyển ảnh của chúng theo cho đúng ô. */
+  async function dupInstance(o: Order, inst: number) {
+    const list = packsOf(o).flatMap((pq) => Array.from({ length: Math.max(1, pq.qty) }, () => pq.id)); // pack id của từng bản (theo thứ tự)
+    const pid = list[inst - 1]; if (!pid) return;
+    const nextPacks = packsOf(o).map((pq) => (pq.id === pid ? { ...pq, qty: pq.qty + 1 } : pq));
+    const next = nextPacks.flatMap((pq) => Array.from({ length: Math.max(1, pq.qty) }, () => pq.id));
+    const pre = (i: number) => (i ? `p${i + 1}:` : "");
+    const occ = (arr: string[], i: number) => arr.slice(0, i + 1).filter((x) => x === arr[i]).length;
+    const findIdx = (arr: string[], id: string, n: number) => { let c = 0; for (let i = 0; i < arr.length; i++) if (arr[i] === id && ++c === n) return i; return -1; };
+    const strip = (k: string) => k.replace(/^p\d+:/, "");
+    const mine = items.filter((it) => it.order_id === o.id && !it.slot.startsWith("a:"));
+    const byInst = (i: number) => mine.filter((it) => (i ? it.slot.startsWith(pre(i)) : !/^p\d+:/.test(it.slot)));
+    const moves: { from: Item; to: string }[] = [];
+    list.forEach((id, i) => { const j = findIdx(next, id, occ(list, i)); if (j !== i) for (const it of byInst(i)) moves.push({ from: it, to: pre(j) + strip(it.slot) }); });
+    const newIdx = findIdx(next, pid, next.filter((x) => x === pid).length);
+    const copies = byInst(inst - 1).map((it) => ({ from: it, to: pre(newIdx) + strip(it.slot) }));
+    const all = [...moves, ...copies];
+    // đọc hết file trước rồi mới ghi (tránh ghi đè lẫn nhau)
+    const blobs = await Promise.all(all.map((m) => getFile(fileKey(batchId, o.id, m.from.slot))));
+    await setOrder(o, { packs: nextPacks, package_id: nextPacks[0]?.id ?? null, qty: 1, unresolved: false });
+    const targets = new Set(all.map((m) => m.to));
+    const made: Item[] = [];
+    for (const [i, m] of all.entries()) {
+      const f = blobs[i]; if (!f) continue;
+      await putFile({ ...f, key: fileKey(batchId, o.id, m.to), at: Date.now() });
+      const it = await upsertItem({ order_id: o.id, slot: m.to, file_name: m.from.file_name, w: m.from.w, h: m.from.h, rot: m.from.rot });
+      if (m.from.adj) await patchItemAdj(it.id, m.from.adj).catch(() => undefined);
+      made.push({ ...it, adj: m.from.adj ?? null });
+    }
+    const stale = moves.map((m) => m.from.slot).filter((k) => !targets.has(k));
+    for (const k of stale) { await delFile(fileKey(batchId, o.id, k)).catch(() => undefined); await deleteItem(o.id, k).catch(() => undefined); }
+    setItems((c) => [...c.filter((x) => !(x.order_id === o.id && (targets.has(x.slot) || stale.includes(x.slot)))), ...made]);
+    toast(`Đã nhân bản thành ${next.filter((x) => x === pid).length} bản`);
+  }
+
   // ---------- ảnh ----------
   async function saveFile(o: Order, slot: string, f: File | Blob, name: string) {
     const k = fileKey(batchId, o.id, slot), at = Date.now();
@@ -212,7 +248,7 @@ export function Workspace({ batchId, packs }: { batchId: string; packs: Pack[] }
         {shown.map((o) => (
           <OrderCard key={o.id} o={o} packs={packs} addons={addons} slots={slotsFor(o)} stat={stat(o)} batchId={batchId} thumbs={thumbs} itemOf={(s) => itemOf(o, s)}
             selected={sel.has(o.id)} onSelect={() => toggle(o.id)} onPatch={(v, rem) => setOrder(o, v, rem)}
-            onMockup={() => setMock(o)} onDropSlot={(slot, f) => saveFile(o, slot, f, f.name)} onDropFiles={(fs) => dropFiles(o, fs)} onDrive={driveEnabled ? () => setDriveFor(o) : undefined} onSwap={swap} onOpen={(s) => setViewer({ order: o, slot: s })}
+            onMockup={() => setMock(o)} onDropSlot={(slot, f) => saveFile(o, slot, f, f.name)} onDropFiles={(fs) => dropFiles(o, fs)} onDrive={driveEnabled ? () => setDriveFor(o) : undefined} onDup={(inst) => dupInstance(o, inst)} onSwap={swap} onOpen={(s) => setViewer({ order: o, slot: s })}
             onDelete={async () => { if (await confirmDialog({ title: `Xoá đơn ${o.username || o.order_code}?`, confirmText: "Xoá", danger: true })) { for (const s of slotsFor(o)) await delFile(fileKey(batchId, o.id, s.key)).catch(() => undefined); await deleteOrder(o.id); setOrders((c) => c.filter((x) => x.id !== o.id)); } }} />
         ))}
       </div>
@@ -271,19 +307,19 @@ function warn(s: Slot, it?: Item) {
   return out.length ? out : null;
 }
 
-function OrderCard({ o, packs, addons, slots, stat, batchId, thumbs, itemOf, selected, onSelect, onPatch, onMockup, onDropSlot, onDropFiles, onDrive, onSwap, onOpen, onDelete }: {
+function OrderCard({ o, packs, addons, slots, stat, batchId, thumbs, itemOf, selected, onSelect, onPatch, onMockup, onDropSlot, onDropFiles, onDrive, onDup, onSwap, onOpen, onDelete }: {
   o: Order; packs: Pack[]; addons: Addon[]; slots: Slot[]; stat: { total: number; n: number; full: boolean }; batchId: string; thumbs: Record<string, string>;
   itemOf: (s: string) => Item | undefined; selected: boolean; onSelect: () => void; onPatch: (v: Partial<Order>, rem?: { result: "package" | "addon"; id: string }) => void; onMockup: () => void;
-  onDropSlot: (slot: string, f: File) => void; onDropFiles: (fs: File[]) => void; onDrive?: () => void; onSwap: (a: { o: string; s: string }, b: { o: string; s: string }) => void; onOpen: (s: Slot) => void; onDelete: () => void;
+  onDropSlot: (slot: string, f: File) => void; onDropFiles: (fs: File[]) => void; onDrive?: () => void; onDup: (inst: number) => void; onSwap: (a: { o: string; s: string }, b: { o: string; s: string }) => void; onOpen: (s: Slot) => void; onDelete: () => void;
 }) {
   const [over, setOver] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const bad = o.unresolved || !slots.length;
   const groups = slots.reduce<Record<string, Slot[]>>((m, s) => { (m[s.piece] ??= []).push(s); return m; }, {});
   // mỗi bản (Combo 1, Combo 2, Card 1…) = 1 hàng ô ảnh riêng
-  const rows = Object.values(groups).reduce<{ label: string; pieces: Slot[][] }[]>((acc, ss) => {
+  const rows = Object.values(groups).reduce<{ label: string; inst: number; pieces: Slot[][] }[]>((acc, ss) => {
     const l = ss[0].instLabel ?? "", last = acc[acc.length - 1];
-    if (last && last.label === l) last.pieces.push(ss); else acc.push({ label: l, pieces: [ss] });
+    if (last && last.label === l) last.pieces.push(ss); else acc.push({ label: l, inst: ss[0].inst ?? 0, pieces: [ss] });
     return acc;
   }, []);
   const setPacks = (v: { id: string; qty: number }[], rem?: { result: "package"; id: string }) => { const list = v.filter((x) => x.qty > 0); onPatch({ packs: list, package_id: list[0]?.id ?? null, qty: 1, unresolved: false }, rem); };
@@ -339,7 +375,11 @@ function OrderCard({ o, packs, addons, slots, stat, batchId, thumbs, itemOf, sel
         <div className="mt-3 space-y-2.5">
          {rows.map((row, ri) => (
           <div key={ri} className={cx(rows.length > 1 && "border-t border-[#f4f4f5] pt-2 first:border-0 first:pt-0")}>
-          {rows.length > 1 && <p className="mb-1 text-[12px] font-semibold text-[#3f3f46]">{row.label}</p>}
+          {(rows.length > 1 || (row.inst > 0 && row.inst < 100)) && (
+            <p className="mb-1 flex items-center gap-1 text-[12px] font-semibold text-[#3f3f46]">{row.label}
+              {row.inst > 0 && row.inst < 100 && <button type="button" onClick={() => onDup(row.inst)} title="Nhân bản bản này (chép ảnh sang bản mới)" aria-label="Nhân bản" className="grid h-5 w-5 place-items-center rounded-full text-[#ff5fa2] hover:bg-[#fff0f6]"><Plus size={13} /></button>}
+            </p>
+          )}
           <div className="flex flex-wrap gap-3">
           {row.pieces.map((ss) => (
             <div key={ss[0].piece} className="flex flex-wrap gap-1.5">
