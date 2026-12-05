@@ -9,7 +9,10 @@ export type Order = {
   package_id: string | null; addons: string[]; music: boolean; unresolved: boolean; status: "new" | "printed"; created_at?: string;
   packs?: PackQty[] | null; // NHIỀU gói / đơn, mỗi gói có số lượng (bản cũ: package_id + qty)
 };
-export type PackQty = { id: string; qty: number };
+export type PackQty = { id: string; qty: number; copies?: number[] }; // copies[k] = số bản in giống hệt của bản thứ k của gói (mặc định 1)
+/** số bản in (copies) của từng bản theo thứ tự (index 0 = bản 1 — khoá ô không tiền tố, 1 = "p2:"…) */
+export const copiesOf = (o: Pick<Order, "packs" | "package_id" | "qty">): number[] =>
+  packsOf(o).flatMap((pq) => Array.from({ length: Math.max(1, pq.qty) }, (_, k) => Math.max(1, pq.copies?.[k] ?? 1)));
 /** các gói của đơn (đọc cả dữ liệu cũ package_id + qty) */
 export const packsOf = (o: Pick<Order, "packs" | "package_id" | "qty">): PackQty[] =>
   o.packs?.length ? o.packs : o.package_id ? [{ id: o.package_id, qty: Math.max(1, o.qty || 1) }] : [];

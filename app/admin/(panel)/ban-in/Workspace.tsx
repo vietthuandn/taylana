@@ -5,7 +5,7 @@
    Ảnh chỉ lưu trên máy (IndexedDB). Lọc: Tất cả / Thiếu ảnh / Đủ ảnh / Đã in / Chưa xác định · tìm username · chọn đơn để in. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowLeft, Box, Check, FileText, FolderInput, HardDrive, Plus, RotateCw, Search, Settings, Trash2, Upload, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Box, Check, Copy, FileText, FolderInput, HardDrive, Plus, RotateCw, Search, Settings, Trash2, Upload, X } from "lucide-react";
 import { DriveImport } from "@/components/drive/DriveImport";
 import { driveEnabled } from "@/lib/drive";
 import { mmToPx } from "@/lib/print";
@@ -17,7 +17,7 @@ import { IMG_RE, dims, foldersFromDrop, similar, thumbUrl, type Folder } from "@
 import { MockupModal } from "./MockupModal";
 import { assign } from "@/lib/printShop/match";
 import { resolve } from "@/lib/printShop/rules";
-import { noMusic, packsOf, slotsOf, type Adj, type Addon, type Batch, type Item, type Order, type Pack, type Rule, type Slot } from "@/lib/printShop/types";
+import { copiesOf, noMusic, packsOf, slotsOf, type Adj, type Addon, type Batch, type Item, type Order, type Pack, type Rule, type Slot } from "@/lib/printShop/types";
 import { confirmDialog } from "@/components/ui/dialog";
 import { Badge, Button, toast } from "@/components/admin/ui";
 import { cx } from "@/components/admin/styles";
@@ -49,7 +49,7 @@ export function Workspace({ batchId, packs }: { batchId: string; packs: Pack[] }
   const [unmatched, setUnmatched] = useState<{ orderId: string; files: File[] }[]>([]);
   const [folderMap, setFolderMap] = useState<{ folders: Folder[]; to: Record<string, string> } | null>(null);
   const [dropOver, setDropOver] = useState(false);
-  const [mock, setMock] = useState<Order | null>(null);
+  const [mock, setMock] = useState<{ o: Order; inst: number } | null>(null); // mockup của 1 bản (inst: 1, 2…)
 
   const load = useCallback(async () => {
     try {
@@ -116,12 +116,22 @@ export function Workspace({ batchId, packs }: { batchId: string; packs: Pack[] }
     }
   }
 
+  /** số bản in giống hệt của 1 bản (+1 → +2…): lưu trong packs[].copies, không cần tải lại ảnh */
+  async function setCopies(o: Order, inst: number, d: number) {
+    let idx = 0;
+    const next = packsOf(o).map((pq) => {
+      const cps = Array.from({ length: Math.max(1, pq.qty) }, (_, k) => Math.max(1, pq.copies?.[k] ?? 1));
+      for (let k = 0; k < cps.length; k++) if (++idx === inst) cps[k] = Math.max(1, Math.min(99, cps[k] + d));
+      return { ...pq, copies: cps };
+    });
+    await setOrder(o, { packs: next });
+  }
   /** nhân bản 1 bản của gói (Combo 1 → thêm Combo 2 giống hệt): tăng số lượng gói + chép ảnh (kèm xoay / căn chỉnh) sang bản mới.
       Các bản của gói khác nằm sau bị dời số thứ tự → chuyển ảnh của chúng theo cho đúng ô. */
   async function dupInstance(o: Order, inst: number) {
     const list = packsOf(o).flatMap((pq) => Array.from({ length: Math.max(1, pq.qty) }, () => pq.id)); // pack id của từng bản (theo thứ tự)
     const pid = list[inst - 1]; if (!pid) return;
-    const nextPacks = packsOf(o).map((pq) => (pq.id === pid ? { ...pq, qty: pq.qty + 1 } : pq));
+    const nextPacks = packsOf(o).map((pq) => (pq.id === pid ? { ...pq, qty: pq.qty + 1, copies: pq.copies ? [...pq.copies, 1] : undefined } : pq));
     const next = nextPacks.flatMap((pq) => Array.from({ length: Math.max(1, pq.qty) }, () => pq.id));
     const pre = (i: number) => (i ? `p${i + 1}:` : "");
     const occ = (arr: string[], i: number) => arr.slice(0, i + 1).filter((x) => x === arr[i]).length;
@@ -248,7 +258,7 @@ export function Workspace({ batchId, packs }: { batchId: string; packs: Pack[] }
         {shown.map((o) => (
           <OrderCard key={o.id} o={o} packs={packs} addons={addons} slots={slotsFor(o)} stat={stat(o)} batchId={batchId} thumbs={thumbs} itemOf={(s) => itemOf(o, s)}
             selected={sel.has(o.id)} onSelect={() => toggle(o.id)} onPatch={(v, rem) => setOrder(o, v, rem)}
-            onMockup={() => setMock(o)} onDropSlot={(slot, f) => saveFile(o, slot, f, f.name)} onDropFiles={(fs) => dropFiles(o, fs)} onDrive={driveEnabled ? () => setDriveFor(o) : undefined} onDup={(inst) => dupInstance(o, inst)} onSwap={swap} onOpen={(s) => setViewer({ order: o, slot: s })}
+            onMockup={(inst) => setMock({ o, inst })} onCopies={(inst, d) => setCopies(o, inst, d)} onDropSlot={(slot, f) => saveFile(o, slot, f, f.name)} onDropFiles={(fs) => dropFiles(o, fs)} onDrive={driveEnabled ? () => setDriveFor(o) : undefined} onDup={(inst) => dupInstance(o, inst)} onSwap={swap} onOpen={(s) => setViewer({ order: o, slot: s })}
             onDelete={async () => { if (await confirmDialog({ title: `Xoá đơn ${o.username || o.order_code}?`, confirmText: "Xoá", danger: true })) { for (const s of slotsFor(o)) await delFile(fileKey(batchId, o.id, s.key)).catch(() => undefined); await deleteOrder(o.id); setOrders((c) => c.filter((x) => x.id !== o.id)); } }} />
         ))}
       </div>
@@ -257,7 +267,7 @@ export function Workspace({ batchId, packs }: { batchId: string; packs: Pack[] }
         onBatch={setBatch} onOrders={(ids, v) => setOrders((c) => c.map((o) => (ids.includes(o.id) ? { ...o, ...v } : o)))} />
 
       {importing && <ImportModal packs={packs} addons={addons} rules={rules} existing={orders} onAdd={addOrders} onClose={() => setImporting(false)} />}
-      {mock && <MockupModal o={mock} pack={packOf(mock)} batchId={batchId} items={items.filter((i) => i.order_id === mock.id)} onClose={() => setMock(null)} />}
+      {mock && <MockupModal o={mock.o} pack={packs.find((p) => p.id === packsOf(mock.o).flatMap((pq) => Array.from({ length: Math.max(1, pq.qty) }, () => pq.id))[mock.inst - 1]) ?? packOf(mock.o)} pre={mock.inst > 1 ? `p${mock.inst}:` : ""} batchId={batchId} items={items.filter((i) => i.order_id === mock.o.id)} onClose={() => setMock(null)} />}
       {settings && <SettingsModal packs={packs} rules={rules} addons={addons} onRules={setRules} onAddons={setAddons} onClose={() => setSettings(false)} />}
       {driveFor && <DriveImport onClose={() => setDriveFor(null)} onDone={(items, errors) => { const o = driveFor; setDriveFor(null); if (errors.length) toast(`Không tải được ${errors.length} ảnh: ${errors.slice(0, 2).join(" · ")}`, "err"); if (items.length) dropFiles(o, items.map((x) => x.file)); }} />}
       {viewer && <Viewer o={viewer.order} slot={viewer.slot} batchId={batchId} item={itemOf(viewer.order, viewer.slot.key)} onClose={() => setViewer(null)}
@@ -307,9 +317,9 @@ function warn(s: Slot, it?: Item) {
   return out.length ? out : null;
 }
 
-function OrderCard({ o, packs, addons, slots, stat, batchId, thumbs, itemOf, selected, onSelect, onPatch, onMockup, onDropSlot, onDropFiles, onDrive, onDup, onSwap, onOpen, onDelete }: {
+function OrderCard({ o, packs, addons, slots, stat, batchId, thumbs, itemOf, selected, onSelect, onPatch, onMockup, onCopies, onDropSlot, onDropFiles, onDrive, onDup, onSwap, onOpen, onDelete }: {
   o: Order; packs: Pack[]; addons: Addon[]; slots: Slot[]; stat: { total: number; n: number; full: boolean }; batchId: string; thumbs: Record<string, string>;
-  itemOf: (s: string) => Item | undefined; selected: boolean; onSelect: () => void; onPatch: (v: Partial<Order>, rem?: { result: "package" | "addon"; id: string }) => void; onMockup: () => void;
+  itemOf: (s: string) => Item | undefined; selected: boolean; onSelect: () => void; onPatch: (v: Partial<Order>, rem?: { result: "package" | "addon"; id: string }) => void; onMockup: (inst: number) => void; onCopies: (inst: number, d: number) => void;
   onDropSlot: (slot: string, f: File) => void; onDropFiles: (fs: File[]) => void; onDrive?: () => void; onDup: (inst: number) => void; onSwap: (a: { o: string; s: string }, b: { o: string; s: string }) => void; onOpen: (s: Slot) => void; onDelete: () => void;
 }) {
   const [over, setOver] = useState<string | null>(null);
@@ -369,16 +379,26 @@ function OrderCard({ o, packs, addons, slots, stat, batchId, thumbs, itemOf, sel
             <option value="">— món —</option>{addons.filter((a) => a.is_active).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         ) : <button type="button" onClick={() => setAdding(true)} className="h-7 rounded-full border border-dashed border-[#d4d4d8] px-2.5 text-[12px] text-[#52525b] hover:border-[#ff5fa2]">+ Món</button>}
-        {packsOf(o).length > 0 && <button type="button" onClick={onMockup} className="inline-flex h-7 items-center gap-1 rounded-full border border-[#e5e5e7] px-2.5 text-[12px] text-[#52525b] hover:border-[#ff5fa2] hover:text-[#ff5fa2]" title="Xem mockup hộp CD từ ảnh của đơn"><Box size={12} /> Xem mockup</button>}
       </div>
       {slots.length > 0 ? (
         <div className="mt-3 space-y-2.5">
          {rows.map((row, ri) => (
           <div key={ri} className={cx(rows.length > 1 && "border-t border-[#f4f4f5] pt-2 first:border-0 first:pt-0")}>
           {(rows.length > 1 || (row.inst > 0 && row.inst < 100)) && (
-            <p className="mb-1 flex items-center gap-1 text-[12px] font-semibold text-[#3f3f46]">{row.label}
-              {row.inst > 0 && row.inst < 100 && <button type="button" onClick={() => onDup(row.inst)} title="Nhân bản bản này (chép ảnh sang bản mới)" aria-label="Nhân bản" className="grid h-5 w-5 place-items-center rounded-full text-[#ff5fa2] hover:bg-[#fff0f6]"><Plus size={13} /></button>}
-            </p>
+            <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[12px] font-semibold text-[#3f3f46]">{row.label}
+              {row.inst > 0 && row.inst < 100 && (() => {
+                const n = copiesOf(o)[row.inst - 1] ?? 1;
+                return (<>
+                  {/* số bản in giống hệt: +1 → +2… (bấm − để bớt) */}
+                  <span className="inline-flex items-center overflow-hidden rounded-full border border-[#fbcfe8] text-[#ff5fa2]">
+                    {n > 1 && <button type="button" onClick={() => onCopies(row.inst, -1)} title="Bớt 1 bản in" aria-label="Bớt 1 bản in" className="grid h-5 w-5 place-items-center hover:bg-[#fff0f6]">−</button>}
+                    <button type="button" onClick={() => onCopies(row.inst, 1)} title="In thêm 1 bản giống hệt" className="h-5 px-1.5 text-[11px] font-bold tabular-nums hover:bg-[#fff0f6]">+{n}</button>
+                  </span>
+                  <button type="button" onClick={() => onDup(row.inst)} title="Nhân bản thành bản riêng (chép ảnh, sửa được)" aria-label="Nhân bản" className="grid h-5 w-5 place-items-center rounded-[4px] text-[#71717a] hover:bg-[#f4f4f5] hover:text-[#18181b]"><Copy size={12} /></button>
+                  <button type="button" onClick={() => onMockup(row.inst)} title="Xem mockup bản này" aria-label="Xem mockup" className="grid h-5 w-5 place-items-center rounded-[4px] text-[#71717a] hover:bg-[#f4f4f5] hover:text-[#18181b]"><Box size={12} /></button>
+                </>);
+              })()}
+            </div>
           )}
           <div className="flex flex-wrap gap-3">
           {row.pieces.map((ss) => (

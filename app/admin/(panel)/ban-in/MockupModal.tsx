@@ -33,7 +33,7 @@ async function imgOf(batch: string, order: string, slot: string, rot: number, ad
   return c as unknown as Img;
 }
 
-export function MockupModal({ o, pack, batchId, items, onClose }: { o: Order; pack: Pack | null; batchId: string; items: Item[]; onClose: () => void }) {
+export function MockupModal({ o, pack, pre = "", batchId, items, onClose }: { o: Order; pack: Pack | null; pre?: string; batchId: string; items: Item[]; onClose: () => void }) {
   const [input, setInput] = useState<SystemInput | null>(null);
   const [arrange, setArrange] = useState<SystemArrange>("grid");
   const [single, setSingle] = useState<SystemItem>("closed");
@@ -41,13 +41,13 @@ export function MockupModal({ o, pack, batchId, items, onClose }: { o: Order; pa
   const [url, setUrl] = useState("");
   useEffect(() => {
     (async () => {
-      const get = (s: string) => { const it = items.find((i) => i.slot === s); return it ? imgOf(batchId, o.id, s, it.rot, it.adj) : Promise.resolve(undefined); };
+      const get = (k: string) => { const s = pre + k, it = items.find((i) => i.slot === s); return it ? imgOf(batchId, o.id, s, it.rot, it.adj) : Promise.resolve(undefined); };
       const front = pack?.front ?? 0;
       const pages = front >= 4 ? await Promise.all(Array.from({ length: front }, (_, i) => get(`f${i + 1}`))) : [];
       const [f1, f2, b1, b2, d] = await Promise.all([get("f1"), get("f2"), get("b1"), get("b2"), get("d")]);
       setInput({ pack: front >= 4 ? "booklet" : front === 2 ? "combo2" : (pack?.back ?? 0) > 0 ? "combo1" : "box", frontOut: f1, frontIn: front >= 4 ? pages[front - 1] : f2, backOut: b1, backIn: b2, disc: d, pages });
     })();
-  }, [batchId, o.id, pack, items]);
+  }, [batchId, o.id, pack, items, pre]);
   useEffect(() => {
     if (!input) return;
     let off = false;

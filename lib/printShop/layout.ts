@@ -3,7 +3,7 @@
    15 × 11.7 → 2 hình / A4 dọc (tắt gộp: 1 hình / A5) · card → 8 / A4 ngang (tắt gộp: 2 / A6) · mặt đĩa: 1 trang 12 × 12 cm.
    Mặt sau đặt đối xứng với mặt trước theo kiểu lật giấy + độ lệch của hồ sơ in. Đơn vị: mm. */
 import { impose } from "@/lib/imposition";
-import { GROUPS, type GroupKey, type Order, type Slot } from "./types";
+import { GROUPS, copiesOf, type GroupKey, type Order, type Slot } from "./types";
 
 export type Profile = {
   bleed: number; // lề tràn (mm) — mặc định 0: file khách gửi đúng khổ in, in đúng kích thước
@@ -54,7 +54,10 @@ export function piecesOf(o: Order, slots: Slot[], has: (slot: string) => boolean
     const name = s0.key.startsWith("a:") ? (s0.instLabel ?? part) : `${inst} · ${part}`;
     out.push({ id: `${o.id}:${piece}`, order: o, label: name, group: s0.group, w: s0.w, h: s0.h, shape: s0.shape, sides: ss.sort((a, b) => a.side - b.side).map((s) => [{ slot: s.key, x: 0, w: s.w }]) });
   }
-  return out; // số lượng đã tách thành từng bản riêng (mỗi bản 1 bộ ô ảnh) ở slotsOf
+  // số bản in giống hệt (+1 / +2… ở Bàn in): nhân vật in của bản đó lên N lần
+  const cp = copiesOf(o), instOf = (pc: Piece) => { const k = pc.sides[0]?.[0]?.slot ?? ""; if (k.startsWith("a:")) return -1; const m = /^p(\d+):/.exec(k); return m ? Number(m[1]) - 1 : 0; };
+  return out.flatMap((pc) => { const i = instOf(pc), n = i >= 0 ? cp[i] ?? 1 : 1; return Array.from({ length: n }, (_, c) => (c ? { ...pc, id: `${pc.id}~${c + 1}`, label: `${pc.label} · bản sao ${c + 1}` } : pc)); });
+  // số lượng đã tách thành từng bản riêng (mỗi bản 1 bộ ô ảnh) ở slotsOf
 }
 
 type Paper = { name: string; pw: number; ph: number; cols: number; rows: number };
