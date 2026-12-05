@@ -80,9 +80,6 @@ export function Queue({ batch, orders, packs, addons, items, slotsFor, onBatch, 
               <label className="flex items-center gap-2"><input type="checkbox" checked={pr.marks} onChange={(e) => P("marks", e.target.checked)} className="accent-[#ff5fa2]" /> Vạch cắt</label>
               <label className="flex items-center gap-2"><input type="checkbox" checked={pr.backRotate} onChange={(e) => P("backRotate", e.target.checked)} className="accent-[#ff5fa2]" /> Xoay mặt sau 180°</label>
               <label className="flex items-center gap-2"><input type="checkbox" checked={pr.reverseBack} onChange={(e) => P("reverseBack", e.target.checked)} className="accent-[#ff5fa2]" /> In mặt sau thứ tự ngược</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={pr.discPrint} onChange={(e) => P("discPrint", e.target.checked)} className="accent-[#ff5fa2]" /> In mặt đĩa (khay đĩa)</label>
-              <label>Lệch mặt đĩa ngang (mm)<input type="number" step={0.1} value={pr.discDx} onChange={(e) => P("discDx", Number(e.target.value))} className="mt-1 h-8 w-full rounded-[6px] border border-[#e5e5e7] px-2" title="Dương = sang phải. In thử 1 đĩa giấy rồi chỉnh" /></label>
-              <label>Lệch mặt đĩa dọc (mm)<input type="number" step={0.1} value={pr.discDy} onChange={(e) => P("discDy", Number(e.target.value))} className="mt-1 h-8 w-full rounded-[6px] border border-[#e5e5e7] px-2" title="Dương = xuống dưới" /></label>
               <label className="flex items-center gap-2"><input type="checkbox" checked={pr.feedFaceUp} onChange={(e) => P("feedFaceUp", e.target.checked)} className="accent-[#ff5fa2]" /> Khay: mặt sẽ in hướng lên</label>
             </div>
           )}

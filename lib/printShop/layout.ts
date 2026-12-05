@@ -13,10 +13,8 @@ export type Profile = {
   backRotate: boolean; // xoay mặt sau 180°
   reverseBack: boolean; // in mặt sau theo thứ tự ngược (máy ra giấy úp mặt)
   feedFaceUp: boolean; // khay giấy: mặt sẽ in hướng lên
-  discPrint: boolean; // in mặt đĩa bằng khay đĩa (Epson: Nguồn giấy "Khay đĩa/thẻ ID")
-  discDx: number; discDy: number; // lệch mặt đĩa (mm) — bù sai số khay đĩa, in thử 1 đĩa để căn
 };
-export const DEFAULT_PROFILE: Profile = { bleed: 0, innerGrow: 1, marks: true, backDx: 0, backDy: 0, flip: "long", backRotate: false, reverseBack: false, feedFaceUp: true, discPrint: true, discDx: 0, discDy: 0 };
+export const DEFAULT_PROFILE: Profile = { bleed: 0, innerGrow: 1, marks: true, backDx: 0, backDy: 0, flip: "long", backRotate: false, reverseBack: false, feedFaceUp: true };
 const PKEY = "ban-in-profile-v2"; // v2: bỏ lề tràn mặc định
 export function loadProfile(): Profile { try { return { ...DEFAULT_PROFILE, ...JSON.parse(localStorage.getItem(PKEY) ?? "{}") }; } catch { return DEFAULT_PROFILE; } }
 export function saveProfile(p: Profile) { try { localStorage.setItem(PKEY, JSON.stringify(p)); } catch { /* bỏ qua */ } }
@@ -31,8 +29,8 @@ export type Step = { key: string; group: GroupKey; kind: "front" | "flip" | "bac
 /** vật in của 1 đơn (đã nhân số lượng). has: ô có ảnh — ô không bắt buộc (mặt đĩa) chưa có ảnh thì bỏ khỏi hàng đợi */
 export function piecesOf(o: Order, slots: Slot[], has: (slot: string) => boolean = () => true): Piece[] {
   const out: Piece[] = [], by = new Map<string, Slot[]>();
-  // mặt đĩa: ô không bắt buộc — có ảnh mới in (bước riêng, khay đĩa)
-  for (const s of slots) { if (s.optional && !has(s.key)) continue; by.set(s.piece, [...(by.get(s.piece) ?? []), s]); }
+  // mặt đĩa không in ở Bàn in (chỉ xem / mockup)
+  for (const s of slots) { if (s.group === "disc" || (s.optional && !has(s.key))) continue; by.set(s.piece, [...(by.get(s.piece) ?? []), s]); }
   for (const [piece, all] of by) {
     // chỉ in phần đã có ảnh: món lẻ thiếu 1 mặt → in mặt đã có (thành 1 mặt), chưa có mặt nào → bỏ;
     // vật in của gói (booklet, bìa) phải đủ mọi mặt / trang mới in
@@ -108,12 +106,11 @@ function stepsFor(key: string, g: GroupKey, pieces: Piece[], merge: boolean, pr:
     for (const p of ps) sizes.set(`${p.w}x${p.h}`, [...(sizes.get(`${p.w}x${p.h}`) ?? []), p]);
     for (const list of sizes.values()) {
       const pos = slotsOn(paper, list[0].w, list[0].h, g === "disc" ? 0 : pr.bleed), cap = Math.max(1, pos.length);
-      const dx = g === "disc" ? pr.discDx : 0, dy = g === "disc" ? pr.discDy : 0;
-      for (let i = 0; i < list.length; i += cap) fronts.push({ pw: paper.pw, ph: paper.ph, paper: paper.name, places: list.slice(i, i + cap).map((piece, j) => ({ piece, side: 0, x: pos[j].x + dx, y: pos[j].y + dy, rot180: false })) });
+      for (let i = 0; i < list.length; i += cap) fronts.push({ pw: paper.pw, ph: paper.ph, paper: paper.name, places: list.slice(i, i + cap).map((piece, j) => ({ piece, side: 0, x: pos[j].x, y: pos[j].y, rot180: false })) });
     }
     const ids = [...new Set(ps.map((p) => p.order.id))], two = ps.some((p) => p.sides.length > 1);
     const steps: Step[] = [{ key: `${k}|front`, group: g, kind: "front", title: two ? `${title} · Mặt trước` : title, sheets: fronts, orderIds: ids,
-      note: g === "disc" ? "Khay đĩa: mỗi đĩa 1 trang 12 × 12 cm. Epson L8050: Tùy chọn → Nguồn giấy “Khay đĩa/thẻ ID”, Cỡ “CD/DVD 12 cm”, Loại giấy CD/DVD, tỉ lệ 100% (không “Vừa trang”). Đặt 1 đĩa lên khay, in từng trang." : undefined }];
+      note: g === "disc" ? "In bằng khay CD của máy in: mỗi đĩa 1 trang PDF 12 × 12 cm (không khoét lỗ)." : undefined }];
     if (two) {
       const backs = fronts.map((sh) => mirror({ ...sh, places: sh.places.filter((p) => p.piece.sides.length > 1) }, pr)).filter((sh) => sh.places.length);
       steps.push({ key: `${k}|flip`, group: g, kind: "flip", title: `${title} · Lật giấy`, sheets: [], orderIds: ids });
@@ -129,7 +126,7 @@ function stepsFor(key: string, g: GroupKey, pieces: Piece[], merge: boolean, pr:
 }
 /** các nhóm + bước in. mode "group": theo nhóm (đỡ thay giấy nhất) · "order": in xong trọn 1 đơn rồi sang đơn kế */
 export function plan(orders: Order[], slotsFor: (o: Order) => Slot[], mode: "group" | "order", merge: boolean, pr: Profile, has: (o: Order, slot: string) => boolean = () => true) {
-  const all = orders.flatMap((o) => piecesOf(o, slotsFor(o), (s) => has(o, s))).filter((p) => p.group !== "disc" || pr.discPrint);
+  const all = orders.flatMap((o) => piecesOf(o, slotsFor(o), (s) => has(o, s)));
   const sections: { title: string; steps: Step[] }[] = [];
   if (mode === "group") {
     for (const g of GROUPS) sections.push(...stepsFor(`g|${g.key}`, g.key, all.filter((p) => p.group === g.key), merge, pr));

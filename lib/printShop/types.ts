@@ -32,7 +32,7 @@ export const GROUPS: { key: GroupKey; name: string }[] = [
 export type Slot = { key: string; label: string; group: GroupKey; w: number; h: number; shape: "rect" | "disc" | "rounded"; piece: string; side: number; optional?: boolean; inst?: number; instLabel?: string }; // inst: bản thứ mấy (chia hàng trên thẻ)
 
 /** các ô ảnh của 1 đơn theo các gói (mỗi bản của mỗi gói = 1 bộ ô riêng: "Combo 12tr 1", "Combo 12tr 2"…) + món lẻ.
-   piece = 1 vật in (1 hoặc 2 mặt); side 0 = mặt trước / ngoài, 1 = mặt sau / trong. Mặt đĩa: ô không bắt buộc, có ảnh thì in bằng khay đĩa (bước riêng).
+   piece = 1 vật in (1 hoặc 2 mặt); side 0 = mặt trước / ngoài, 1 = mặt sau / trong. Mặt đĩa: ô không bắt buộc, KHÔNG in (chỉ xem / mockup).
    Khoá ô: bản 1 = "f1", "b1"… (giữ dữ liệu cũ) · bản thứ k = "p<k>:f1"… · món lẻ = "a:<id>:<lần>:<mặt>" */
 export function slotsOf(o: Pick<Order, "addons" | "packs" | "package_id" | "qty">, packs: Pack[], addons: Addon[]): Slot[] {
   const out: Slot[] = [];
