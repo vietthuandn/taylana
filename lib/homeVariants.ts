@@ -6,6 +6,7 @@ import HomeV2 from "@/components/home/variants/v2-co-ban";
 import HomeV3 from "@/components/home/variants/v3-ketnoi";
 import HomeV4 from "@/components/home/variants/v4-tem-vui";
 import HomeV5 from "@/components/home/variants/v5-dashboard";
+import HomeV6 from "@/components/home/variants/v6-y2k";
 
 export type HomeVariantMeta = { id: string; name: string; description: string; createdAt: string };
 // component: hàm dựng giao diện (server component đồng bộ, không dùng hook)
@@ -17,6 +18,7 @@ export const homeVariants: HomeVariant[] = [
   { id: "v3-ketnoi", name: "Mẫu 3 · Kết Nối", description: "6 mục nối thành 1 hành trình vẽ tay: Hướng dẫn → Thiết kế → Đặt đơn → Gửi file → Đánh giá → Liên hệ.", createdAt: "2026-11-18", component: HomeV3 },
   { id: "v4-tem-vui", name: "Mẫu 4 · Tem Vui", description: "6 sticker tròn chữ uốn cong, mỗi mục 1 con vật / trái cây vẽ tay: Cú, Mèo, Dâu, Ếch, Bơ, Nho.", createdAt: "2026-11-18", component: HomeV4 },
   { id: "v5-dashboard", name: "Mẫu 5 · Bảng Điều Khiển", description: "Trang chủ dạng dashboard: thanh bên, thẻ chào, quy trình, lối tắt và mọi trang của web chia theo nhóm (Đặt hàng · Thiết kế · Gửi file · Khám phá) + 6 ô nổi bật.", createdAt: "2026-11-18", component: HomeV5 },
+  { id: "v6-y2k", name: "Mẫu 6 · Y2K", description: "Phong cách Y2K: nền ánh hologram + lưới, chữ chrome, sao lấp lánh, dải chữ chạy, các mục là nút kẹo bóng (không icon). Khi dùng mẫu này, header + các trang xem (Liên hệ, Gallery, Về chúng tôi, Đơn hàng của tôi) cũng đổi sang Y2K.", createdAt: "2026-12-06", component: HomeV6 },
 ];
 
 export const findHomeVariant = (id?: string | null) => homeVariants.find((v) => v.id === id);

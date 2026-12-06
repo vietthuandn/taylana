@@ -565,3 +565,26 @@ label:has(> input:is([type="date"], [type="datetime-local"], [type="time"])) { m
 
 /* hiệu ứng quét khi "cắt" (xoá nền) ảnh trong trình chỉnh */
 @keyframes scan-sweep { from { transform: translateX(0); } to { transform: translateX(300%); } }
+
+
+/* ---------- Skin Y2K (khi dùng mẫu trang chủ "Mẫu 6 · Y2K"): header + các trang xem đơn giản ---------- */
+[data-skin="y2k"] {
+  --c-header-bg: linear-gradient(90deg, #ffe3f4 0%, #e9f1ff 50%, #efe3ff 100%);
+  --c-header-text: #4b2fb8;
+  --c-header-active: #ff3fa4;
+}
+[data-skin="y2k"] > header { border-bottom: 2px solid #c9b6ff; box-shadow: 0 2px 0 #fff inset, 0 6px 18px rgba(130, 90, 255, 0.12); }
+[data-skin="y2k"] > header a[aria-label="Taylana — Trang chủ"] {
+  background: linear-gradient(180deg, #fff 0%, #c9c4ff 35%, #7b5cff 50%, #ff8fd2 55%, #ffe1f4 80%, #fff 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-stroke: 1px #6d4dff;
+  filter: drop-shadow(0 2px 0 #ff9bd6);
+}
+/* menu: chỉ chữ, không icon / mũi tên */
+[data-skin="y2k"] > header nav a > span[aria-hidden] { display: none; }
+[data-skin="y2k"] > header nav a:hover { background: rgba(255, 255, 255, 0.6); }
+[data-skin="y2k"] [data-y2k-page] {
+  background:
+    radial-gradient(120% 60% at 0% 0%, #ffe0f3 0%, transparent 55%),
+    radial-gradient(90% 60% at 100% 10%, #d9efff 0%, transparent 55%),
+    linear-gradient(160deg, #fdf3ff, #eef7ff 50%, #f5eeff);
+}
