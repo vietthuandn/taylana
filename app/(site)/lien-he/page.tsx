@@ -1,13 +1,15 @@
 import { PageHeader } from "@/components/ui/PageHeader";
 import { TileGrid } from "@/components/site/TileGrid";
-import { getContactItems } from "@/lib/homeData";
+import { getActiveHomeVariant, getContactItems } from "@/lib/homeData";
+import { Y2KPage } from "@/components/y2k/Y2KTiles";
 
 export const metadata = { title: "Liên hệ" };
 export const revalidate = 60;
 
 // Liên hệ: lưới ảnh + tên giống Trang chủ / Thiết kế (Admin → Giao diện → Liên hệ). Mục không có link = chỉ hiện thông tin (vd. Giờ làm việc).
 export default async function ContactPage() {
-  const items = await getContactItems();
+  const [items, variant] = await Promise.all([getContactItems(), getActiveHomeVariant().catch(() => "")]);
+  if (variant === "v6-y2k") return <Y2KPage title="Liên Hệ" items={items} showDesc win="contact.exe" />; // skin Y2K (trang chủ Mẫu 6)
   return (
     <>
       <PageHeader title="Liên hệ" />

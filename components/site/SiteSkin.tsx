@@ -6,7 +6,7 @@ import { AdminOverlays } from "@/components/ui/kit";
 
 const KEEP_OLD = ["/custom-cd", "/thiet-ke/cd"]; // trình chỉnh thiết kế: giữ giao diện riêng
 // các trang XEM đơn giản đổi nền theo skin Y2K (trang thiết kế, hướng dẫn, đặt đơn… giữ nguyên)
-const Y2K_PAGES = ["/lien-he", "/ve-chung-toi", "/san-pham", "/don-hang-cua-toi"];
+const Y2K_PAGES = ["/thiet-ke", "/lien-he", "/ve-chung-toi", "/san-pham", "/don-hang-cua-toi"];
 
 export function SiteSkin({ children }: { children: React.ReactNode }) {
   const path = usePathname();

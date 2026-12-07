@@ -588,3 +588,28 @@ label:has(> input:is([type="date"], [type="datetime-local"], [type="time"])) { m
     radial-gradient(90% 60% at 100% 10%, #d9efff 0%, transparent 55%),
     linear-gradient(160deg, #fdf3ff, #eef7ff 50%, #f5eeff);
 }
+
+/* Y2K: tiêu đề chrome + cửa sổ (dùng chung trang chủ / Thiết kế / Liên hệ) */
+.y2k-chrome{background:linear-gradient(180deg,#ffffff 0%,#d9dcff 30%,#8f7bff 48%,#ff8fd2 52%,#ffe2f6 70%,#ffffff 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  -webkit-text-stroke:1.5px #6d4dff;filter:drop-shadow(0 3px 0 #ff7ac6) drop-shadow(0 8px 18px rgba(130,90,255,.35));letter-spacing:-.01em}
+.y2k-window{border-radius:18px;background:rgba(255,255,255,.55);backdrop-filter:blur(8px);border:2px solid #fff;box-shadow:0 0 0 2px #b9a6ff,0 14px 40px rgba(110,80,220,.18);overflow:hidden}
+.y2k-titlebar{background:linear-gradient(90deg,#8a5cff,#ff6fc0)}
+/* thẻ kẹo bóng viền chrome */
+.y2k-tile{display:block;height:100%;padding:3px;border-radius:26px;text-decoration:none;
+  background:linear-gradient(145deg,#ffffff 0%,#d7dbe6 22%,#ffffff 40%,#b8bfd0 62%,#f4f6ff 80%,#cfd5e6 100%);
+  box-shadow:0 6px 0 color-mix(in oklab,var(--b),black 25%),0 14px 26px color-mix(in oklab,var(--b),transparent 62%);
+  transition:transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .18s;animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
+a.y2k-tile:hover{transform:translateY(-4px) rotate(-1.2deg);box-shadow:0 9px 0 color-mix(in oklab,var(--b),black 25%),0 20px 30px color-mix(in oklab,var(--b),transparent 55%)}
+a.y2k-tile:active{transform:translateY(2px)}
+.y2k-tile-in{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:104px;height:100%;padding:18px 12px 16px;border-radius:23px;overflow:hidden;text-align:center;
+  background:radial-gradient(circle at 1px 1px,rgba(255,255,255,.28) 1px,transparent 1.6px) 0 0/12px 12px,linear-gradient(180deg,var(--a),var(--b));
+  box-shadow:inset 0 -5px 0 rgba(0,0,0,.12),inset 0 2px 0 rgba(255,255,255,.6)}
+.y2k-tile-in::before{content:"";position:absolute;left:8%;right:8%;top:5px;height:44%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(255,255,255,0));pointer-events:none}
+.y2k-tile-in::after{content:"";position:absolute;top:-20%;bottom:-20%;width:38%;left:-60%;transform:skewX(-20deg);background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);transition:left .55s ease;pointer-events:none}
+a.y2k-tile:hover .y2k-tile-in::after{left:130%}
+.y2k-tile-spark{position:absolute;right:12px;top:9px;font-size:18px;line-height:1;color:#fff;text-shadow:0 0 8px #fff,0 0 14px rgba(255,255,255,.8);animation:y2kSpark 2.4s ease-in-out infinite}
+@keyframes y2kSpark{0%,100%{transform:scale(.7) rotate(0);opacity:.6}50%{transform:scale(1.15) rotate(25deg);opacity:1}}
+.y2k-tile-title{position:relative;font-size:clamp(16px,4.2vw,21px);font-weight:700;line-height:1.15;color:#fff;
+  text-shadow:0 2px 0 color-mix(in oklab,var(--b),black 30%),0 0 12px rgba(255,255,255,.35)}
+.y2k-tile-desc{position:relative;max-width:100%;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;line-height:1.3;white-space:pre-line;color:color-mix(in oklab,var(--b),black 45%);background:rgba(255,255,255,.72)}
+@media (prefers-reduced-motion:reduce){.y2k-tile,.y2k-tile-spark{animation:none}}
