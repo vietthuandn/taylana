@@ -45,7 +45,10 @@ export function MockupModal({ o, pack, pre = "", batchId, items, onClose }: { o:
       const front = pack?.front ?? 0;
       const pages = front >= 4 ? await Promise.all(Array.from({ length: front }, (_, i) => get(`f${i + 1}`))) : [];
       const [f1, f2, b1, b2, d] = await Promise.all([get("f1"), get("f2"), get("b1"), get("b2"), get("d")]);
-      setInput({ pack: front >= 4 ? "booklet" : front === 2 ? "combo2" : (pack?.back ?? 0) > 0 ? "combo1" : "box", frontOut: f1, frontIn: front >= 4 ? pages[front - 1] : f2, backOut: b1, backIn: b2, disc: d, pages });
+      setInput({ pack: front >= 4 ? "booklet" : front === 2 ? "combo2" : (pack?.back ?? 0) > 0 ? "combo1" : "box", frontOut: front ? f1 ?? null : undefined,
+        // giống trang Lên mockup: gói 1 mặt → mặt trong là giấy trắng (null) · không có giấy → undefined (nhựa trong)
+        frontIn: front >= 4 ? pages[front - 1] ?? null : front >= 2 ? f2 ?? null : front ? null : undefined,
+        backOut: (pack?.back ?? 0) ? b1 ?? null : undefined, backIn: (pack?.back ?? 0) >= 2 ? b2 ?? null : (pack?.back ?? 0) ? null : undefined, disc: d, pages });
     })();
   }, [batchId, o.id, pack, items, pre]);
   useEffect(() => {
