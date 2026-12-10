@@ -57,9 +57,26 @@ function card(x: CanvasRenderingContext2D, im: Src, r: { x: number; y: number; w
 // Mặt đĩa: ảnh khách cắt vành khuyên (lỗ in 2,3 cm trên đĩa 12 cm → bán kính ngoài − 1.5%), che luôn vòng hub đen của PNG,
 // giữ viền ngoài, phủ highlight cầu vồng mờ
 const HOLE_RATIO = 2.3 / 12;
-// lỗ giữa của ảnh đĩa PNG nằm CAO hơn tâm vành ngoài ~3% bán kính (đo trên disc.png / open.png) → mặt in lấy tâm theo lỗ,
-// vẫn cắt theo vành ngoài (ảnh vẽ to hơn 1 chút để không hở)
-const HOLE_DY = -0.03;
+// tâm đĩa trong sheet.json đã đo lại theo lỗ giữa + mép đĩa của PNG (không còn lệch)
+const HOLE_DY = 0;
+/** mặt đĩa CÓ ảnh (vẽ hoàn toàn bằng code, không dùng đĩa PNG): ảnh phủ tới sát mép, chừa 1 vành nhựa trong ~1,5 mm ở mép ngoài
+    + vòng nhựa trong quanh lỗ (như đĩa thật), lỗ giữa để trống (thấy phía sau) */
+function paintDisc(x: CanvasRenderingContext2D, im: HTMLImageElement, cx: number, cy: number, r: number) {
+  const rHole = r * 0.125, rClear = r * HOLE_RATIO, rArt = r * 0.975, TAU = Math.PI * 2;
+  x.save();
+  x.beginPath(); x.arc(cx, cy, rArt, 0, TAU); x.arc(cx, cy, rClear, 0, TAU, true); x.clip("evenodd");
+  x.drawImage(coverCrop(im, 1, 2400), cx - r, cy - r, r * 2, r * 2);
+  const sh = x.createLinearGradient(cx - r, cy - r, cx + r, cy + r); // ánh sáng nhẹ trên mặt in
+  sh.addColorStop(0, "rgba(255,255,255,0.14)"); sh.addColorStop(0.5, "rgba(255,255,255,0)"); sh.addColorStop(1, "rgba(0,0,0,0.06)");
+  x.fillStyle = sh; x.fillRect(cx - r, cy - r, r * 2, r * 2);
+  x.restore();
+  const ring = (a: number, b: number, alpha: number) => { x.beginPath(); x.arc(cx, cy, b, 0, TAU); x.arc(cx, cy, a, 0, TAU, true); x.fillStyle = `rgba(236,241,248,${alpha})`; x.fill("evenodd"); };
+  ring(rArt, r, 0.32); ring(rHole, rClear, 0.38); // vành nhựa trong ngoài + quanh lỗ
+  const line = (rr: number, c: string, w: number) => { x.lineWidth = Math.max(0.6, w); x.strokeStyle = c; x.beginPath(); x.arc(cx, cy, rr, 0, TAU); x.stroke(); };
+  line(r - 0.6, "rgba(255,255,255,0.95)", r * 0.008); line(r, "rgba(0,0,0,0.18)", r * 0.004);
+  line(rArt, "rgba(255,255,255,0.55)", r * 0.004); line(rClear, "rgba(255,255,255,0.6)", r * 0.004);
+  line(r * 0.16, "rgba(0,0,0,0.1)", r * 0.004); line(rHole, "rgba(0,0,0,0.25)", r * 0.006);
+}
 function printDisc(x: CanvasRenderingContext2D, im: Src, cx: number, cy: number, r: number, _rIn: number, sp: Sprites) {
   const rIn = r * HOLE_RATIO, hy = cy + r * HOLE_DY, off = Math.abs(r * HOLE_DY);
   const hubOut = sp.sheet.disc.printIn / sp.sheet.disc.r * r + 1; // mép ngoài vòng hub xám đậm của PNG
@@ -103,14 +120,15 @@ export function spriteClosed(sp: Sprites, k: number, front: Src, backIn: Src, di
   const { c, x } = canvas(W, H);
   const win = R(s.cover, W, H), cs = R(s.case, W, H);
   // tray card mặt trong kéo sang trái tới hết vùng bản lề (không để trống), bìa trước 12 × 12 đặt lên trên
-  const behind = { x: cs.x + 3 * k, y: win.y, w: win.x + win.w - (cs.x + 3 * k), h: win.h };
+  // dịch tray card sang phải 1 chút để chữ trên gáy nằm giữa dải bản lề (trước bị lệch trái)
+  const behind = { x: cs.x + 7 * k, y: win.y, w: win.x + win.w - (cs.x + 3 * k), h: win.h };
   if (front === undefined) {
     // không có bìa (CD + Hộp): nhựa hơi đục + đĩa CD nằm trong hộp, nhìn xuyên qua nắp
     cover(x, undefined, win);
     const d = sp.sheet.disc, rPx = (60 / mmPerPx(sp, 142)) * k; // đĩa 120 mm
     const dk = rPx / (d.r * d.width), cx = win.x + win.w / 2, cy = win.y + win.h / 2;
-    x.drawImage(sp.disc, cx - d.cx * d.width * dk, cy - d.cy * d.height * dk, d.width * dk, d.height * dk);
-    printDisc(x, disc, cx, cy, rPx, 0, sp);
+    if (disc) paintDisc(x, disc, cx, cy, rPx);
+    else { x.drawImage(sp.disc, cx - d.cx * d.width * dk, cy - d.cy * d.height * dk, d.width * dk, d.height * dk); printDisc(x, disc, cx, cy, rPx, 0, sp); }
   }
   else { card(x, backIn, behind); cover(x, front, win); } // bìa trước phủ kín cả ô (kéo sang 2 bên, cắt phủ kín không méo)
   x.drawImage(sp.closed, 0, 0, W, H);
@@ -174,7 +192,14 @@ export function spriteOpen(sp: Sprites, k: number, frontIn: Src, backIn: Src, di
   const cardBox = { x: mid, y: tray.y, w: tray.x + tray.w - mid, h: tray.h };
   card(x, backIn, cardBox);
   x.drawImage(sp.open, 0, 0, W, H);
-  if (withDisc) printDisc(x, disc, s.disc.cx * W, s.disc.cy * H, s.disc.r * W, s.disc.printIn * W, sp);
+  const dcx = s.disc.cx * W, dcy = s.disc.cy * H, dr = s.disc.r * W;
+  if (withDisc && disc) {
+    // xoá đĩa của PNG, vẽ lại khay phía sau (thấy qua vành trong / lỗ giữa) rồi vẽ mặt đĩa
+    x.save(); x.globalCompositeOperation = "destination-out"; x.beginPath(); x.arc(dcx, dcy, dr * 1.02, 0, Math.PI * 2); x.fill(); x.restore();
+    emptyTray(x, backIn, cardBox, dcx, dcy, dr);
+    paintDisc(x, disc, dcx, dcy, dr);
+  }
+  else if (withDisc) printDisc(x, disc, dcx, dcy, dr, s.disc.printIn * W, sp);
   else emptyTray(x, backIn, cardBox, s.disc.cx * W, s.disc.cy * H, s.disc.r * W);
   glass(x, R(s.case, W, H), g);
   return { c, ...anchor(s.case, W, H) };
@@ -182,8 +207,8 @@ export function spriteOpen(sp: Sprites, k: number, frontIn: Src, backIn: Src, di
 export function spriteDisc(sp: Sprites, k: number, disc: Src): SpriteOut {
   const d = sp.sheet.disc, W = d.width * k, H = d.height * k;
   const { c, x } = canvas(W, H);
-  x.drawImage(sp.disc, 0, 0, W, H);
-  printDisc(x, disc, d.cx * W, d.cy * H, d.r * W, d.printIn * W, sp);
+  if (disc) { paintDisc(x, disc, W / 2, H / 2, d.r * W); return { c, ax: W / 2, ay: H / 2 }; } // có ảnh: vẽ bằng code (vành nhựa trong, không lòi viền PNG)
+  x.drawImage(sp.disc, 0, 0, W, H); printDisc(x, disc, d.cx * W, d.cy * H, d.r * W, d.printIn * W, sp);
   return { c, ax: d.cx * W, ay: d.cy * H };
 }
 /** mm của 1 px sprite: hộp thật rộng 142 mm = chiều rộng thân hộp trong closed.png */
