@@ -1,0 +1,157 @@
+.page {
+  flex: 1;
+  color: #302146;
+  background:
+    radial-gradient(ellipse at 8% 4%, #f4dcff 0%, transparent 44%),
+    radial-gradient(ellipse at 95% 23%, #ffe3eb 0%, transparent 45%),
+    #fbf7ff;
+}
+
+.content {
+  max-width: 1064px;
+  margin-inline: auto;
+  padding: clamp(24px, 5vw, 58px) clamp(16px, 4vw, 36px) 60px;
+}
+
+.page .title {
+  color: #38214f;
+  font: 700 clamp(2.45rem, 6vw, 4.9rem)/1.04 "Bricolage Grotesque", system-ui, sans-serif;
+  text-transform: none;
+  letter-spacing: -.055em;
+  text-wrap: balance;
+}
+
+.heading {
+  text-align: center;
+  margin-bottom: 30px;
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .52fr);
+  align-items: center;
+  gap: 12px;
+  padding: clamp(20px, 4vw, 48px);
+  margin-bottom: 26px;
+  background: linear-gradient(115deg, #fff8fd, #eee3ff);
+  border: 1px solid #fff;
+  border-radius: 36px;
+  box-shadow: 0 12px 36px #63427a14;
+}
+
+.heroArt {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 34%;
+  mix-blend-mode: multiply;
+  transform: rotate(7deg);
+}
+
+.intro {
+  color: #62526f;
+  max-width: 54ch;
+  margin-block-start: 14px;
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+
+.heading .intro {
+  margin-inline: auto;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  padding: 9px;
+  border: 1px solid #fff;
+  border-radius: 26px;
+  background: #fffdfd;
+  color: #38214f;
+  box-shadow: 0 5px 16px #63427a12;
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+
+a.tile:hover, a.tile:focus-visible {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 24px #63427a26;
+}
+
+a.tile:focus-visible {
+  outline: 3px solid #7752b6;
+  outline-offset: 3px;
+}
+
+.art {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.68;
+  overflow: hidden;
+  border-radius: 19px;
+  background: #f5efff;
+}
+
+.image {
+  width: 60%;
+  max-height: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  mask-image: linear-gradient(to right, transparent, #000 7% 93%, transparent);
+}
+
+.copy {
+  display: grid;
+  gap: 4px;
+  padding: 10px 9px 8px;
+  overflow-wrap: anywhere;
+}
+
+a.tile .copy {
+  padding-inline-end: 29px;
+}
+
+.label {
+  font-size: clamp(.91rem, 2vw, 1.12rem);
+  font-weight: 750;
+  line-height: 1.3;
+}
+
+.description {
+  color: #62526f;
+  font-size: .84rem;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.arrow {
+  position: absolute;
+  right: 17px;
+  bottom: 17px;
+  color: #704aad;
+}
+
+@media (max-width: 650px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .hero { grid-template-columns: minmax(0, 1fr) minmax(0, .4fr); border-radius: 24px; }
+  .hero .title { font-size: clamp(1.65rem, 6.5vw, 2.75rem); }
+  .hero .intro { font-size: .875rem; }
+  .tile { border-radius: 19px; padding: 6px; }
+  .art { border-radius: 14px; aspect-ratio: 1.4; }
+  .image { width: 72%; }
+  .copy { padding-inline-start: 5px; }
+  a.tile .copy { padding-inline-end: 20px; }
+  .arrow { right: 10px; bottom: 13px; width: 13px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile { transition: none; }
+  a.tile:hover, a.tile:focus-visible { transform: none; }
+}

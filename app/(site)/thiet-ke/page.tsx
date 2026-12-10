@@ -1,3 +1,4 @@
+import { CutePage, CUTE_HOME_VARIANT } from "@/components/cute3d/CutePage";
 import { Suspense } from "react";
 import { ToolGrid } from "@/components/site/ToolGrid";
 import { TileGrid } from "@/components/site/TileGrid";
@@ -15,7 +16,8 @@ export default async function DesignToolsPage() {
   const [canva, page, variant] = await Promise.all([getCanvaData(), getDesignPage(), getActiveHomeVariant().catch(() => "")]);
   return (
     <>
-      {variant === "v6-y2k" ? <Y2KPage title="Thiết Kế" items={page.items} showDesc win="design.exe" /> // skin Y2K (trang chủ Mẫu 6)
+      {variant === CUTE_HOME_VARIANT ? <CutePage title="Thiết Kế" items={page.items} />
+        : variant === "v6-y2k" ? <Y2KPage title="Thiết Kế" items={page.items} showDesc win="design.exe" /> // skin Y2K (trang chủ Mẫu 6)
         : page.theme === "1"
         ? <div className="mx-auto flex w-full max-w-6xl flex-col px-4 py-4 md:py-6"><section className="flex justify-center pt-2 md:pt-4"><TileGrid items={page.items} /></section></div>
         : <div className="mx-auto w-full max-w-[1200px] px-4 py-6 lg:px-6"><ToolGrid tools={page.items.filter((t) => !t.hidden).map((t) => ({ href: t.href, title: t.title, label: "", desc: t.desc ?? "", kind: t.id, image: t.image_url ?? undefined }))} /></div>}
