@@ -9,7 +9,7 @@ export default function HomeCute3D({ home, items }: HomeVariantProps) {
     : undefined;
 
   return (
-    <CutePage title={home.banner_enabled ? home.banner_title || "Tiệm In Taylana" : "Tiệm In Taylana"}
+    <CutePage label="Trang chủ"
       intro={home.banner_enabled ? home.banner_subtitle : undefined} items={items} hero={hero} />
   );
 }

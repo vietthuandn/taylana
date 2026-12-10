@@ -51,22 +51,21 @@ function TileLink({ href, children }: { href: string; children: ReactNode }) {
   return <Link className={styles.tile} href={href} scroll={!href.includes("?")}>{children}</Link>;
 }
 
-export function CutePage({ title, intro, items, hero }: {
-  title: string;
+export function CutePage({ label, intro, items, hero }: {
+  label: string;
   intro?: string;
   items: TileItem[];
   hero?: ReactNode;
 }) {
   return (
-    <section className={`site-ui ${styles.page}`}>
+    <section aria-label={label} className={`site-ui ${styles.page}`}>
       <div className={styles.content}>
-        <div className={hero ? styles.hero : styles.heading}>
-          <div>
-            <h1 className={styles.title}>{title}</h1>
+        {(intro || hero) && (
+          <div className={hero && intro ? styles.hero : styles.heading}>
             {intro && <p className={styles.intro}>{intro}</p>}
+            {hero}
           </div>
-          {hero}
-        </div>
+        )}
         <ul className={styles.grid}>
           {items.filter((item) => !item.hidden).map((item) => {
             const image = tileImage(item);
