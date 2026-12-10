@@ -10,6 +10,7 @@ export type LyricsDoc = {
   v: 1; kind: "lyrics-booklet";
   album: Album; songs: Song[]; pack: number; layout: LayoutId; back: BackId; paletteId: string; fmt?: LyricsFormat;
   seeds: Partial<Record<LayoutId, number>>; adjust: Record<string, Adjust>; photoIds: string[]; backPhotoId: string | null;
+  slotIds?: (string | null)[]; // ô ảnh thứ i → id ảnh · null = chưa gán (ảnh mới tự điền) · "" = khách đã xoá (để trống, chờ kéo ảnh vào)
   coverPhotoId?: string | null; // ảnh bìa riêng (trang 1); bản nháp cũ không có → ảnh đầu tiên trong photoIds là bìa
   rightsOk?: boolean; // khách đã tick "Tôi chịu trách nhiệm về bản quyền…" khi đặt in thiết kế này
   photoPaths?: Record<string, string>; // khi lưu lên tài khoản: id ảnh → đường dẫn trong design-assets

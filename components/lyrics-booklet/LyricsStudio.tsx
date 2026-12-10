@@ -67,7 +67,9 @@ export function LyricsStudio({ settings, packIds }: { settings: LyricsSettings; 
   const [paletteId, setPaletteId] = useState("auto");
   const [fmt, setFmt] = useState<LyricsFormat>(DEFAULT_FORMAT); // cỡ chữ lời + kiểu lời (cả booklet)
   const [seeds, setSeeds] = useState<Partial<Record<LayoutId, number>>>({});
-  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [photos, setPhotos] = useState<Photo[]>([]); // thư viện ảnh của khách
+  // ô ảnh thứ i → id ảnh · null = chưa gán (ảnh mới tải lên tự điền vào) · "" = khách đã xoá ảnh khỏi ô (để trống, chờ kéo ảnh vào)
+  const [slotIds, setSlotIds] = useState<(string | null)[]>([]);
   const [backPhoto, setBackPhoto] = useState<Photo | null>(null);
   const [coverPhoto, setCoverPhoto] = useState<Photo | null>(null); // ảnh bìa riêng (trang 1)
   const [rightsOk, setRightsOk] = useState(false); // đã tick cam kết bản quyền (lưu theo thiết kế)
@@ -122,7 +124,9 @@ export function LyricsStudio({ settings, packIds }: { settings: LyricsSettings; 
         const legacy = doc.coverPhotoId === undefined;
         const list = doc.photoIds.map((i) => map[i]).filter(Boolean);
         setCoverPhoto(legacy ? list[0] ?? null : doc.coverPhotoId ? map[doc.coverPhotoId] ?? null : null);
-        setPhotos(legacy ? list.slice(1) : list);
+        const lib = legacy ? list.slice(1) : list;
+        setPhotos(lib);
+        setSlotIds(doc.slotIds ?? lib.map((p) => p.id)); // bản cũ: ảnh xếp theo thứ tự vào các ô
         setBackPhoto(doc.backPhotoId ? map[doc.backPhotoId] ?? null : null);
       }
       if (hasSupabase) { const { data } = await createClient().auth.getUser(); if (!off) setUser(!!data.user); }
@@ -133,8 +137,8 @@ export function LyricsStudio({ settings, packIds }: { settings: LyricsSettings; 
   }, []);
   const doc = useMemo<LyricsDoc>(() => ({
     v: 1, kind: "lyrics-booklet", album, songs, pack, layout, back, paletteId, seeds, adjust, fmt,
-    photoIds: photos.map((p) => p.id), backPhotoId: backPhoto?.id ?? null, coverPhotoId: coverPhoto?.id ?? null, rightsOk, photoPaths,
-  }), [album, songs, pack, layout, back, paletteId, seeds, adjust, fmt, photos, backPhoto, coverPhoto, rightsOk, photoPaths]);
+    photoIds: photos.map((p) => p.id), slotIds, backPhotoId: backPhoto?.id ?? null, coverPhotoId: coverPhoto?.id ?? null, rightsOk, photoPaths,
+  }), [album, songs, pack, layout, back, paletteId, seeds, adjust, fmt, photos, slotIds, backPhoto, coverPhoto, rightsOk, photoPaths]);
   const allPhotos = useMemo(() => [...photos, ...(backPhoto ? [backPhoto] : []), ...(coverPhoto ? [coverPhoto] : [])].map((p) => ({ id: p.id, blob: p.blob })), [photos, backPhoto, coverPhoto]);
   useEffect(() => {
     if (!ready) return;
@@ -161,8 +165,21 @@ export function LyricsStudio({ settings, packIds }: { settings: LyricsSettings; 
   const built = useMemo(() => buildBooklet(layout, pack, lay, album, seed, rule, flow), [layout, pack, lay, album, seed, rule, flow]);
   const coverImg = coverPhoto?.img ?? null;
   const palette = useMemo(() => (paletteId === "auto" ? paletteFromImage(coverImg ?? photos[0]?.img ?? null) ?? settings.palettes[0] : settings.palettes.find((p) => p.id === paletteId) ?? settings.palettes[0]), [paletteId, coverImg, photos, settings.palettes]);
-  const slotImgs = useMemo(() => photos.map((p) => p.img), [photos]);
-  const slotAdj = useMemo(() => Object.fromEntries(photos.map((p, i) => [i, adjust[p.id]])), [photos, adjust]);
+  const photoOf = useCallback((slot: number) => { const id = slotIds[slot]; return id ? photos.find((p) => p.id === id) ?? null : null; }, [slotIds, photos]);
+  const slotImgs = useMemo(() => Array.from({ length: Math.max(slotIds.length, 1) }, (_, i) => photoOf(i)?.img ?? null), [slotIds, photoOf]);
+  // đổi mẫu → có thêm ô: ảnh chưa dùng tự điền vào các ô CHƯA GÁN (ô khách đã xoá giữ trống)
+  useEffect(() => {
+    if (!ready) return;
+    setSlotIds((c) => {
+      const a = [...c]; while (a.length < built.photoCount) a.push(null);
+      const unused = photos.filter((p) => !a.includes(p.id));
+      let ch = a.length !== c.length;
+      for (let i = 0; i < built.photoCount && unused.length; i++) if (a[i] === null) { a[i] = unused.shift()!.id; ch = true; }
+      return ch ? a : c;
+    });
+  }, [ready, built.photoCount]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filled = slotIds.slice(0, built.photoCount).filter((id) => id && photos.some((p) => p.id === id)).length; // số ô đã có ảnh
+  const slotAdj = useMemo(() => Object.fromEntries(slotImgs.map((_, i) => { const p = photoOf(i); return [i, p ? adjust[p.id] : undefined]; })), [slotImgs, photoOf, adjust]);
   const coverAdj = coverPhoto ? adjust[coverPhoto.id] : undefined;
   const ctx: Ctx = useMemo(() => ({ songs: lay, album, photos: slotImgs, adjust: slotAdj, palette, titleFont: settings.titleFont, bodyFont: settings.bodyFont, minPt: settings.minFontPt, fmt, cover: coverImg, coverAdj }), [lay, album, slotImgs, slotAdj, palette, settings, fmt, coverImg, coverAdj]);
   const spreads = useMemo(() => { const s: number[][] = [[1]]; for (let p = 2; p < pack; p += 2) s.push([p, p + 1]); s.push([pack]); return s; }, [pack]);
@@ -257,8 +274,20 @@ export function LyricsStudio({ settings, packIds }: { settings: LyricsSettings; 
     const out: Photo[] = [];
     for (const f of Array.from(list)) { try { out.push(await readPhoto(f)); } catch { toast(`Không đọc được ảnh "${f.name}"${/heic|heif/i.test(f.name) ? " (trình duyệt này chưa đọc được HEIC)" : ""}.`, "err"); } }
     setPhotos((c) => [...c, ...out]);
+    // ảnh mới tự điền vào các ô CHƯA GÁN (null) theo thứ tự — ô khách đã xoá ("") để nguyên; hoặc vào đúng ô vừa bấm
+    setSlotIds((c) => {
+      const a = [...c]; while (a.length < built.photoCount) a.push(null);
+      const queue = [...out];
+      if (into.current !== null && queue.length) { a[into.current] = queue.shift()!.id; into.current = null; }
+      for (let i = 0; i < a.length && queue.length; i++) if (a[i] === null) a[i] = queue.shift()!.id;
+      return a;
+    });
   }
-  const swapSlots = (a: number, b: number) => setPhotos((c) => { const x = [...c]; if (!x[a] || !x[b]) return c; [x[a], x[b]] = [x[b], x[a]]; return x; });
+  const into = useRef<number | null>(null); // bấm ô trống → ảnh chọn vào đúng ô đó
+  const setSlot = (i: number, id: string) => setSlotIds((c) => { const a = [...c]; while (a.length <= i) a.push(null); a[i] = id; return a; });
+  const swapSlots = (a: number, b: number) => setSlotIds((c) => { const x = [...c]; while (x.length <= Math.max(a, b)) x.push(null); [x[a], x[b]] = [x[b], x[a]]; return x; });
+  /** xoá ảnh khỏi 1 ô: ô để trống (không tự kéo ảnh khác vào) */
+  const clearSlot = (i: number) => setSlotIds((c) => { const a = [...c]; a[i] = ""; return a; });
 
   // ---------- tương tác trên trang ----------
   const toMM = (el: HTMLElement, e: { clientX: number; clientY: number }) => { const r = el.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * 120, y: ((e.clientY - r.top) / r.height) * 120 }; };
@@ -268,9 +297,9 @@ export function LyricsStudio({ settings, packIds }: { settings: LyricsSettings; 
     if (!h) { setEditSlot(null); return; }
     if (h.k === "song") { setEditSlot(null); setModal(h.song); return; }
     if (h.k === "cover") { setEditSlot(null); if (!coverPhoto) coverIn.current?.click(); return; }
-    if (!photos[h.slot]) { fileIn.current?.click(); return; } // ô trống: bấm để tải ảnh
+    if (!photoOf(h.slot)) { into.current = h.slot; fileIn.current?.click(); return; } // ô trống: bấm để tải ảnh vào đúng ô này
     e.currentTarget.setPointerCapture(e.pointerId);
-    const ph = photos[h.slot];
+    const ph = photoOf(h.slot)!;
     drag.current = editSlot === h.slot ? { mode: "pan", page: no, slot: h.slot, sx: p.x, sy: p.y, adj0: adjust[ph.id] ?? { dx: 0, dy: 0, zoom: 1 }, rot: h.rot } : { mode: "press", page: no, slot: h.slot, sx: p.x, sy: p.y, rot: h.rot };
   }
   const targetAt = (e: { clientX: number; clientY: number }) => {
@@ -285,7 +314,7 @@ export function LyricsStudio({ settings, packIds }: { settings: LyricsSettings; 
     if (!d) return;
     const p = toMM(e.currentTarget, e);
     if (d.mode === "pan") {
-      const ph = photos[d.slot];
+      const ph = photoOf(d.slot);
       if (!ph) return;
       const a = (-d.rot * Math.PI) / 180, dx = p.x - d.sx, dy = p.y - d.sy;
       setAdjust((c) => ({ ...c, [ph.id]: { ...d.adj0!, dx: d.adj0!.dx + dx * Math.cos(a) - dy * Math.sin(a), dy: d.adj0!.dy + dx * Math.sin(a) + dy * Math.cos(a) } }));
@@ -303,10 +332,10 @@ export function LyricsStudio({ settings, packIds }: { settings: LyricsSettings; 
   }
   const zoom = useCallback((dz: number) => {
     if (editSlot === null) return;
-    const ph = photos[editSlot];
+    const ph = photoOf(editSlot);
     if (!ph) return;
     setAdjust((c) => { const a = c[ph.id] ?? { dx: 0, dy: 0, zoom: 1 }; return { ...c, [ph.id]: { ...a, zoom: Math.min(3, Math.max(1, Math.round((a.zoom + dz) * 100) / 100)) } }; });
-  }, [editSlot, photos]);
+  }, [editSlot, photoOf]);
 
   // ---------- xuất file / lưu / đặt in ----------
   const pageBlobs = async () => {
@@ -374,6 +403,8 @@ export function LyricsStudio({ settings, packIds }: { settings: LyricsSettings; 
                 // eslint-disable-next-line @next/next/no-img-element
                 views[no] ? <img key={no} src={views[no]} alt={`Trang ${no}`} data-page={no} draggable={false}
                   className={cx("block touch-none select-none", editSlot !== null ? "cursor-move" : "cursor-pointer")} style={{ width: pagePx, height: pagePx }}
+                  onDragOver={(e) => { if (dragPhoto !== null) e.preventDefault(); }}
+                  onDrop={(e) => { e.preventDefault(); const t = targetAt(e); const p = dragPhoto !== null ? photos[dragPhoto] : null; if (t !== null && p) { setSlot(t, p.id); toast(`Đã đặt ảnh vào ô ${t + 1}`); } setDragPhoto(null); }}
                   onPointerDown={(e) => onDown(no, e)} onDoubleClick={() => { setEditSlot(null); setModal(null); setZoomPage(no); }} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { drag.current = null; setHoverSlot(null); }} />
                   : <div key={no} className="animate-pulse bg-[#ececef]" style={{ width: pagePx, height: pagePx }} />
               ))}
@@ -387,6 +418,7 @@ export function LyricsStudio({ settings, packIds }: { settings: LyricsSettings; 
               <span className="px-1">Ảnh {editSlot + 1}: kéo để dịch</span>
               <button type="button" onClick={() => zoom(-0.1)} aria-label="Thu nhỏ" className="grid h-7 w-7 place-items-center rounded-full border border-[#e5e5e7]"><Minus size={14} /></button>
               <button type="button" onClick={() => zoom(0.1)} aria-label="Phóng to" className="grid h-7 w-7 place-items-center rounded-full border border-[#e5e5e7]"><Plus size={14} /></button>
+              <button type="button" onClick={() => { clearSlot(editSlot); setEditSlot(null); }} title="Xoá ảnh khỏi ô (ô để trống)" aria-label="Xoá ảnh khỏi ô" className="grid h-7 w-7 place-items-center rounded-full border border-[#fecaca] text-[#dc2626]"><Trash2 size={13} /></button>
               <button type="button" onClick={() => setEditSlot(null)} className="rounded-full bg-[var(--c-primary)] px-2.5 py-1 font-medium text-white">Xong</button>
             </div>
           )}
@@ -569,7 +601,7 @@ export function LyricsStudio({ settings, packIds }: { settings: LyricsSettings; 
           </div>
         </Section>
 
-        <Section title="Ảnh" right={<span className={cx("text-[12px]", photos.length < built.photoCount ? "text-[#ea7a12]" : "text-[#71717a]")}>Đã có {photos.length} / {built.photoCount} ảnh</span>}>
+        <Section title="Ảnh" right={<span className={cx("text-[12px]", filled < built.photoCount ? "text-[#ea7a12]" : "text-[#71717a]")}>Đã có {filled} / {built.photoCount} ô ảnh</span>}>
           <button type="button" onClick={() => fileIn.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); }}
             className="grid w-full place-items-center rounded-[10px] border-[1.5px] border-dashed border-[#d4d4d8] bg-[#fafafa] px-4 py-4 text-center hover:border-[var(--c-primary)]">
             <Upload size={18} className="mb-1 text-[#a1a1aa]" />
@@ -577,19 +609,18 @@ export function LyricsStudio({ settings, packIds }: { settings: LyricsSettings; 
             <span className="text-[12px] text-[#71717a]">Dùng cho các ô ảnh bên trong booklet · ảnh chỉ xử lý trên máy bạn</span>
           </button>
           <input ref={fileIn} type="file" multiple accept={ACCEPT} className="sr-only" onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
-          <input ref={replaceIn} type="file" accept={ACCEPT} className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; const id = replaceId.current; if (f && id) { try { const p = await readPhoto(f); setPhotos((c) => c.map((x) => (x.id === id ? p : x))); } catch { toast("Không đọc được ảnh.", "err"); } } }} />
+          <input ref={replaceIn} type="file" accept={ACCEPT} className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; const id = replaceId.current; if (f && id) { try { const p = await readPhoto(f); setPhotos((c) => c.map((x) => (x.id === id ? p : x))); setSlotIds((c) => c.map((x) => (x === id ? p.id : x))); } catch { toast("Không đọc được ảnh.", "err"); } } }} />
           {photos.length > 0 && (
             <div className="mt-3 grid grid-cols-5 gap-2">
               {photos.map((p, i) => (
-                <div key={p.id} draggable onDragStart={() => setDragPhoto(i)} onDragEnd={() => setDragPhoto(null)} onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => { e.preventDefault(); if (dragPhoto !== null && dragPhoto !== i) setPhotos((c) => { const a = [...c]; const [x] = a.splice(dragPhoto, 1); a.splice(i, 0, x); return a; }); setDragPhoto(null); }}
+                <div key={p.id} draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = "copy"; setDragPhoto(i); }} onDragEnd={() => setDragPhoto(null)} title="Kéo thả ảnh vào 1 ô trên trang"
                   className={cx("group relative aspect-square cursor-grab overflow-hidden rounded-[8px] border border-[#e5e5e7]", dragPhoto === i && "opacity-40")}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={p.url} alt="" className="h-full w-full object-cover" draggable={false} />
-                  <span className="pointer-events-none absolute left-1 top-1 rounded-[4px] bg-black/70 px-1 text-[10px] font-medium leading-[15px] text-white">{i + 1}</span>
+                  {(() => { const used = slotIds.flatMap((id, k) => (id === p.id && k < built.photoCount ? [k + 1] : [])); return <span className={cx("pointer-events-none absolute left-1 top-1 rounded-[4px] px-1 text-[10px] font-medium leading-[15px] text-white", used.length ? "bg-black/70" : "bg-[#f59e0b]")}>{used.length ? `Ô ${used.join(", ")}` : "Chưa dùng"}</span>; })()}
                   <div className="absolute bottom-1 right-1 flex gap-1 md:inset-0 md:items-center md:justify-center md:bg-black/40 md:opacity-0 md:group-hover:opacity-100">
                     <button type="button" title="Thay ảnh" aria-label="Thay ảnh" onClick={() => { replaceId.current = p.id; replaceIn.current?.click(); }} className="grid h-6 w-6 place-items-center rounded-full bg-white text-[#18181b] shadow"><RefreshCw size={12} /></button>
-                    <button type="button" title="Xoá" aria-label="Xoá" onClick={() => setPhotos((c) => c.filter((x) => x.id !== p.id))} className="grid h-6 w-6 place-items-center rounded-full bg-white text-[#dc2626] shadow"><Trash2 size={12} /></button>
+                    <button type="button" title="Xoá" aria-label="Xoá" onClick={() => { setPhotos((c) => c.filter((x) => x.id !== p.id)); setSlotIds((c) => c.map((id) => (id === p.id ? "" : id))); }} className="grid h-6 w-6 place-items-center rounded-full bg-white text-[#dc2626] shadow"><Trash2 size={12} /></button>
                   </div>
                 </div>
               ))}
