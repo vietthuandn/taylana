@@ -107,7 +107,7 @@ export function MockupStudio({ packages: allPackages, frames, boxFrame, backgrou
       const r = await createShare({
         pkgName: pkg.name, layout: { front: layout.front, back: layout.back, disc: !!layout.disc }, box,
         images: Object.fromEntries(Object.entries(imgs).filter(([, v]) => v)),
-        bg: bg.kind === "gradient" ? { kind: "gradient", id: bg.g.id } : shopBg ? { kind: "shop", url: shopBg.url, name: bg.name } : { kind: "file", img: bg.img },
+        bg: bg.kind === "gradient" ? { kind: "gradient", id: bg.g.id } : bg.kind === "color" ? { kind: "color", color: bg.color } : shopBg ? { kind: "shop", url: shopBg.url, name: bg.name } : { kind: "file", img: bg.img },
         view: view.current, booklet: showBooklet, tray, finish, modelUrl,
       }, (done, total) => setSharing({ done, total }));
       setShared({ url: `${location.origin}/m/${r.token}`, expires: r.expires });

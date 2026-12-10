@@ -5,7 +5,7 @@ import type { TrayStyle } from "@/lib/mockup/types";
 
 export const SHARE_BUCKET = "mockup-shares";
 export const SHARE_TTL_MS = 24 * 3600 * 1000;
-export type ShareBg = { kind: "gradient"; id: string } | { kind: "shop"; url: string; name: string } | { kind: "file"; path: string };
+export type ShareBg = { kind: "gradient"; id: string } | { kind: "color"; color: string } | { kind: "shop"; url: string; name: string } | { kind: "file"; path: string };
 export type ShareState = {
   v: 1;
   pkgName: string; layout: { front: number; back: number; disc: boolean }; box: boolean;

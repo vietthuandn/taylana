@@ -51,9 +51,10 @@ export function drawCover(ctx: CanvasRenderingContext2D, img: CanvasImageSource 
   ctx.drawImage(img, (W - img.width * s) / 2, (H - img.height * s) / 2, img.width * s, img.height * s);
 }
 
-export type BgChoice = { kind: "gradient"; g: Gradient } | { kind: "image"; img: HTMLImageElement; name: string };
+export type BgChoice = { kind: "gradient"; g: Gradient } | { kind: "image"; img: HTMLImageElement; name: string } | { kind: "color"; color: string }; // color = màu nền tự chọn
 export function bgRatio(b: BgChoice) { return b.kind === "image" ? b.img.naturalHeight / b.img.naturalWidth : 1; }
 export function paintBackground(ctx: CanvasRenderingContext2D, W: number, H: number, b: BgChoice) {
+  if (b.kind === "color") { ctx.fillStyle = b.color; ctx.fillRect(0, 0, W, H); drawNoise(ctx, W, H, 0.05); return; }
   if (b.kind === "gradient") drawGradient(ctx, W, H, b.g);
   else drawCover(ctx, b.img, W, H);
 }

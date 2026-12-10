@@ -189,7 +189,8 @@ export function spriteOpen(sp: Sprites, k: number, frontIn: Src, backIn: Src, di
   cover(x, frontIn, lid);
   // tray card mặt trong kéo sang trái phủ dải bản lề phía KHAY (từ đường giữa bản lề); dải phía nắp để nhựa trong
   const cs = R(s.case, W, H), mid = cs.x + cs.w / 2 + 1 * k;
-  const cardBox = { x: mid, y: tray.y, w: tray.x + tray.w - mid, h: tray.h };
+  // dịch sang phải 1 chút cho gáy (spine) của tray card không bị cắt ở mép bản lề
+  const cardBox = { x: mid + 4 * k, y: tray.y, w: tray.x + tray.w - mid, h: tray.h };
   card(x, backIn, cardBox);
   x.drawImage(sp.open, 0, 0, W, H);
   const dcx = s.disc.cx * W, dcy = s.disc.cy * H, dr = s.disc.r * W;

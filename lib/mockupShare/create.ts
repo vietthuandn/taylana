@@ -20,7 +20,7 @@ async function encode(img: Img, max = 2400, forceJpg = false) {
   if (!blob) throw new Error("Không nén được ảnh");
   return { blob, ext: png ? "png" : "jpg", type: png ? "image/png" : "image/jpeg" };
 }
-export type ShareInput = Omit<ShareState, "v" | "slots" | "bg" | "thumb"> & { images: Record<string, Img>; bg: { kind: "gradient"; id: string } | { kind: "shop"; url: string; name: string } | { kind: "file"; img: Img } };
+export type ShareInput = Omit<ShareState, "v" | "slots" | "bg" | "thumb"> & { images: Record<string, Img>; bg: { kind: "gradient"; id: string } | { kind: "color"; color: string } | { kind: "shop"; url: string; name: string } | { kind: "file"; img: Img } };
 
 export async function createShare(inp: ShareInput, onProgress: (done: number, total: number) => void) {
   const sb = createClient();

@@ -15,7 +15,7 @@ import { deriveMockup } from "./derive";
 
 export function ShareViewer({ state, urls, expiresAt, watermark }: { state: ShareState; urls: Record<string, string>; expiresAt: string; watermark: boolean }) {
   const [imgs, setImgs] = useState<Record<string, HTMLImageElement>>({});
-  const [bg, setBg] = useState<BgChoice>(() => ({ kind: "gradient", g: GRADIENTS.find((g) => state.bg.kind === "gradient" && g.id === state.bg.id) ?? GRADIENTS[0] }));
+  const [bg, setBg] = useState<BgChoice>(() => (state.bg.kind === "color" ? { kind: "color", color: state.bg.color } : { kind: "gradient", g: GRADIENTS.find((g) => state.bg.kind === "gradient" && g.id === state.bg.id) ?? GRADIENTS[0] }));
   const [ready, setReady] = useState(false);
   const [booklet, setBooklet] = useState(state.booklet);
   const [now, setNow] = useState(() => Date.now());

@@ -18,7 +18,7 @@ export function BgPicker({ value, onChange, shop, className }: { value: BgChoice
   const input = useRef<HTMLInputElement>(null);
   const [mine, setMine] = useState<{ url: string; img: HTMLImageElement } | null>(null);
   const [err, setErr] = useState("");
-  const on = (k: string) => (value.kind === "gradient" ? value.g.id === k : value.name === k);
+  const on = (k: string) => (value.kind === "gradient" ? value.g.id === k : value.kind === "image" ? value.name === k : k === "color");
   const sw = (active: boolean) => cx("relative h-7 w-7 shrink-0 overflow-hidden rounded-[8px] border bg-white", active ? "border-[var(--c-primary)] ring-2 ring-[var(--c-primary)]/30" : "border-[#e5e5e7] hover:border-[#a1a1aa]");
 
   // 1 hàng duy nhất: gradient → nền của tiệm → nền của bạn → ô cuối là nút tải ảnh lên
@@ -30,6 +30,10 @@ export function BgPicker({ value, onChange, shop, className }: { value: BgChoice
           {GRADIENTS.map((g, i) => (
             <button key={g.id} type="button" title={g.name} aria-label={g.name} className={sw(on(g.id))} onClick={() => onChange({ kind: "gradient", g })}><GradThumb i={i} /></button>
           ))}
+          {/* màu nền tự chọn */}
+          <label title="Chọn màu nền riêng" aria-label="Chọn màu nền riêng" className={cx(sw(on("color")), "cursor-pointer")} style={{ background: value.kind === "color" ? value.color : "conic-gradient(#ff6b6b,#ffd93d,#6bcb77,#4d96ff,#c77dff,#ff6b6b)" }}>
+            <input type="color" value={value.kind === "color" ? value.color : "#f4d6e4"} onChange={(e) => onChange({ kind: "color", color: e.target.value })} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+          </label>
           {shop.map((b) => (
             <button key={b.id} type="button" title={b.name} aria-label={b.name} className={sw(on(`shop:${b.id}`))}
               onClick={async () => { try { setErr(""); onChange({ kind: "image", img: await loadImg(b.url), name: `shop:${b.id}` }); } catch { setErr(`Không tải được nền "${b.name}".`); } }}>

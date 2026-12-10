@@ -14,7 +14,7 @@ import type { Adj, Item, Order, Pack } from "@/lib/printShop/types";
 import { croppedCanvas } from "@/lib/printShop/img";
 import { cx } from "@/components/admin/styles";
 
-const ARR: [SystemArrange, string][] = [["grid", "Lưới"], ["stack", "Chồng"], ["single", "Một món"]];
+const ARR: [SystemArrange, string][] = [["grid", "Lưới"], ["stack", "Chồng"], ["single", "Một món"], ["tilt", "Nghiêng"], ["tiltBack", "Nghiêng sau"]];
 const ITEM: Record<SystemItem, string> = { closed: "Hộp đóng", open: "Hộp mở", openEmpty: "Hộp mở, không đĩa", back: "Mặt sau", booklet: "Booklet", disc: "Mặt đĩa" };
 type Img = HTMLImageElement;
 
@@ -71,7 +71,8 @@ export function MockupModal({ o, pack, pre = "", batchId, items, onClose }: { o:
     if (!input) return; setBusy("all");
     try {
       await loadSprites();
-      const files = [{ name: `${base}-luoi.jpg`, blob: await shot("grid", single) }, { name: `${base}-chong.jpg`, blob: await shot("stack", single) }];
+      const files = [{ name: `${base}-luoi.jpg`, blob: await shot("grid", single) }, { name: `${base}-chong.jpg`, blob: await shot("stack", single) },
+        { name: `${base}-nghieng.jpg`, blob: await shot("tilt", single) }, { name: `${base}-nghieng-sau.jpg`, blob: await shot("tiltBack", single) }];
       for (const k of itemsOf(input)) files.push({ name: `${base}-${k}.jpg`, blob: await shot("single", k) });
       await saveZip(files, `${base}.zip`);
     } finally { setBusy(""); }

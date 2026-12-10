@@ -35,7 +35,7 @@ async function buildFrame(f: MockupFrame, images: Partial<Record<RegionType, Sou
 const Cd3D = dynamic(() => import("./Cd3D"), { ssr: false, loading: () => <p className="absolute inset-0 grid place-items-center text-[13px] text-[#71717a]">Đang tải 3D...</p> });
 const THREE_D = -1;
 const SYSTEM = -2; // "Mẫu hệ thống" (Auto): tự vẽ bằng code, mặc định khi mở trang
-const ARRANGE: [SystemArrange, string][] = [["grid", "Lưới"], ["stack", "Chồng"], ["single", "Một"]];
+const ARRANGE: [SystemArrange, string][] = [["grid", "Lưới"], ["stack", "Chồng"], ["single", "Một"], ["tilt", "Nghiêng"], ["tiltBack", "Nghiêng sau"]];
 const ITEM_LABEL: Record<SystemItem, string> = { closed: "Hộp đóng", open: "Hộp mở", openEmpty: "Hộp mở, không đĩa", back: "Mặt sau", booklet: "Booklet", disc: "Đĩa" };
 const ratioOf = (bg: BgChoice) => bgRatio(bg);
 
