@@ -191,10 +191,49 @@ export function renderSystem(N: number, inp: SystemInput, o: SystemOptions, pain
   return out;
 }
 
-// ---------- Nghiêng: hộp đứng xoay chéo (thấy gáy) + đĩa nằm phía trước — phép chiếu song song (affine), không méo ảnh ----------
+// ---------- Nghiêng: hộp CD đứng + đĩa nằm trên bàn — PHỐI CẢNH THẬT (camera 3D, điểm tụ) ----------
+// Mỗi mặt (mặt hộp, gáy, mặt trên, đĩa) là 1 mặt phẳng 3D; ảnh dán lên bằng lưới tam giác nhỏ (chiếu từng điểm lưới qua camera)
+// nên đúng phối cảnh, không méo. Đơn vị: mm. Trục: x ngang, y đứng, z hướng về phía người xem.
 const THICK = 10.4; // mm — độ dày hộp CD
-type V = { x: number; y: number };
-const add = (a: V, b: V, k = 1): V => ({ x: a.x + b.x * k, y: a.y + b.y * k });
+type V2 = { x: number; y: number };
+type V3 = [number, number, number];
+const sub3 = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot3 = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross3 = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm3 = (a: V3): V3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const lerp3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+/** camera phối cảnh: nhìn từ vị trí cam vào target, tiêu cự F (đơn vị tuỳ ý, sau đó co vừa khung) */
+function camera(cam: V3, target: V3) {
+  const f = norm3(sub3(target, cam)), r = norm3(cross3(f, [0, 1, 0])), u = cross3(r, f);
+  return (p: V3): V2 => { const v = sub3(p, cam), z = dot3(v, f); return { x: dot3(v, r) / z, y: -dot3(v, u) / z }; };
+}
+/** vẽ 1 tam giác ảnh (s0,s1,s2 trên ảnh nguồn) vào tam giác đích (d0,d1,d2) — affine, nới 0,6 px để không hở đường nối */
+function tri(x: CanvasRenderingContext2D, img: CanvasImageSource, s0: V2, s1: V2, s2: V2, d0: V2, d1: V2, d2: V2) {
+  const cx = (d0.x + d1.x + d2.x) / 3, cy = (d0.y + d1.y + d2.y) / 3, g = (p: V2): V2 => { const dx = p.x - cx, dy = p.y - cy, l = Math.hypot(dx, dy) || 1; return { x: p.x + (dx / l) * 0.6, y: p.y + (dy / l) * 0.6 }; };
+  const e0 = g(d0), e1 = g(d1), e2 = g(d2);
+  const den = s0.x * (s1.y - s2.y) + s1.x * (s2.y - s0.y) + s2.x * (s0.y - s1.y);
+  if (Math.abs(den) < 1e-9) return;
+  const a = (d0.x * (s1.y - s2.y) + d1.x * (s2.y - s0.y) + d2.x * (s0.y - s1.y)) / den;
+  const b = (d0.y * (s1.y - s2.y) + d1.y * (s2.y - s0.y) + d2.y * (s0.y - s1.y)) / den;
+  const c = (d0.x * (s2.x - s1.x) + d1.x * (s0.x - s2.x) + d2.x * (s1.x - s0.x)) / den;
+  const d = (d0.y * (s2.x - s1.x) + d1.y * (s0.x - s2.x) + d2.y * (s1.x - s0.x)) / den;
+  const e = (d0.x * (s1.x * s2.y - s2.x * s1.y) + d1.x * (s2.x * s0.y - s0.x * s2.y) + d2.x * (s0.x * s1.y - s1.x * s0.y)) / den;
+  const f = (d0.y * (s1.x * s2.y - s2.x * s1.y) + d1.y * (s2.x * s0.y - s0.x * s2.y) + d2.y * (s0.x * s1.y - s1.x * s0.y)) / den;
+  x.save(); x.beginPath(); x.moveTo(e0.x, e0.y); x.lineTo(e1.x, e1.y); x.lineTo(e2.x, e2.y); x.closePath(); x.clip();
+  x.transform(a, b, c, d, e, f); x.drawImage(img, 0, 0); x.restore();
+}
+/** dán vùng ảnh src (x,y,w,h) lên mặt phẳng 3D có 4 góc q = [trên-trái, trên-phải, dưới-phải, dưới-trái] */
+function quad3(x: CanvasRenderingContext2D, img: CanvasImageSource, src: { x: number; y: number; w: number; h: number }, q: [V3, V3, V3, V3], P: (p: V3) => V2, n = 18) {
+  const pt = (u: number, v: number) => P(lerp3(lerp3(q[0], q[1], u), lerp3(q[3], q[2], u), v));
+  const sp = (u: number, v: number): V2 => ({ x: src.x + src.w * u, y: src.y + src.h * v });
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const u0 = i / n, u1 = (i + 1) / n, v0 = j / n, v1 = (j + 1) / n;
+    const a = pt(u0, v0), b = pt(u1, v0), c = pt(u1, v1), d = pt(u0, v1);
+    tri(x, img, sp(u0, v0), sp(u1, v0), sp(u1, v1), a, b, c);
+    tri(x, img, sp(u0, v0), sp(u1, v1), sp(u0, v1), a, c, d);
+  }
+}
 /** vùng thân hộp trong canvas đồ vật (ảnh PNG: theo sheet.json · vẽ bằng code: cả canvas) */
 function caseRect(c: HTMLCanvasElement, back: boolean) {
   const sp = sprites();
@@ -202,83 +241,86 @@ function caseRect(c: HTMLCanvasElement, back: boolean) {
   const r = sp.sheet.closed.case, x0 = back ? 1 - r.x1 : r.x0;
   return { x: x0 * c.width, y: r.y0 * c.height, w: (r.x1 - r.x0) * c.width, h: (r.y1 - r.y0) * c.height };
 }
-/** dải gáy (theo tray card mặt ngoài): side 0 = gáy trái, 1 = gáy phải — canvas T × H px (1 px = 1/s mm) */
-function spineCanvas(s: number, img: HTMLImageElement | null | undefined, side: 0 | 1) {
-  const T = Math.max(2, Math.round(THICK * s)), H = Math.max(2, Math.round(CASE_H * s));
+/** mặt gáy (bề dày × cao) theo tray card mặt ngoài: side 0 = gáy trái, 1 = gáy phải */
+function spineCanvas(px: number, img: HTMLImageElement | null | undefined, side: 0 | 1) {
+  const T = Math.max(4, Math.round(THICK * px)), H = Math.max(4, Math.round(CASE_H * px));
   const c = document.createElement("canvas"); c.width = T; c.height = H;
   const x = c.getContext("2d")!;
-  x.fillStyle = "rgba(226,231,238,0.92)"; x.fillRect(0, 0, T, H); // nhựa
+  x.fillStyle = "#e6eaf0"; x.fillRect(0, 0, T, H); // nhựa
   if (img) {
     const card = coverCrop(img, CARD_W / CARD_H, 2400), sw = (CARD_SPINE / CARD_W) * card.width;
-    const ch = CARD_H * s, cy = (H - ch) / 2;
-    // gáy giấy rộng CARD_SPINE (6 mm) căn giữa bề dày hộp
-    const gw = CARD_SPINE * s, gx = (T - gw) / 2;
+    const ch = CARD_H * px, cy = (H - ch) / 2, gw = CARD_SPINE * px, gx = (T - gw) / 2;
     x.drawImage(card, side ? card.width - sw : 0, 0, sw, card.height, gx, cy, gw, ch);
   }
-  // kính + mép nhựa
   const g = x.createLinearGradient(0, 0, T, 0);
-  g.addColorStop(0, "rgba(255,255,255,0.45)"); g.addColorStop(0.35, "rgba(255,255,255,0.08)"); g.addColorStop(1, "rgba(0,0,0,0.12)");
+  g.addColorStop(0, "rgba(255,255,255,0.35)"); g.addColorStop(0.5, "rgba(255,255,255,0.05)"); g.addColorStop(1, "rgba(255,255,255,0.3)");
   x.fillStyle = g; x.fillRect(0, 0, T, H);
-  x.strokeStyle = "rgba(255,255,255,0.85)"; x.lineWidth = Math.max(1, 0.4 * s); x.strokeRect(0.5, 0.5, T - 1, H - 1);
+  x.strokeStyle = "rgba(255,255,255,0.9)"; x.lineWidth = Math.max(1, 0.35 * px); x.strokeRect(0.5, 0.5, T - 1, H - 1);
   return c;
 }
 function renderTilt(N: number, inp: SystemInput, o: SystemOptions, paintBg: ((ctx: CanvasRenderingContext2D, W: number, H: number) => void) | null, back: boolean) {
-  // hướng trục (mm → màn hình): u = bề ngang mặt hộp, d = bề dày (lùi ra sau), dọc = thẳng đứng
-  const u: V = back ? { x: 0.9, y: -0.17 } : { x: 0.9, y: 0.17 };
-  const d: V = back ? { x: 0.5, y: -0.36 } : { x: -0.5, y: -0.36 };
-  // toạ độ mm (s = 1): O = góc trên-trái mặt hộp
-  const O: V = { x: 0, y: 0 };
-  const corners = [O, add(O, u, CASE_W), add(add(O, u, CASE_W), { x: 0, y: CASE_H }), add(O, { x: 0, y: CASE_H }),
-    add(O, d, THICK), add(add(O, u, CASE_W), d, THICK), add(add(O, d, THICK), { x: 0, y: CASE_H }), add(add(add(O, u, CASE_W), d, THICK), { x: 0, y: CASE_H })];
-  // đĩa nằm phía trước, lệch về phía không có gáy
-  const DY = 0.5; // ép dọc (đĩa nằm trên mặt bàn)
-  const dc: V = back ? add(O, u, CASE_W * 0.18) : add(O, u, CASE_W * 0.82); const discC = { x: dc.x, y: dc.y + CASE_H + 18 };
-  const pts = [...corners, { x: discC.x - DISC_R, y: discC.y - DISC_R * DY }, { x: discC.x + DISC_R, y: discC.y + DISC_R * DY }];
-  const x0 = Math.min(...pts.map((p) => p.x)), x1 = Math.max(...pts.map((p) => p.x)), y0 = Math.min(...pts.map((p) => p.y)), y1 = Math.max(...pts.map((p) => p.y));
-  const s = Math.min((N * 0.8) / (x1 - x0), (N * 0.8) / (y1 - y0));
-  const ox = N / 2 - ((x0 + x1) / 2) * s, oy = N / 2 - ((y0 + y1) / 2) * s;
-  const P = (p: V): V => ({ x: ox + p.x * s, y: oy + p.y * s });
+  const W2 = CASE_W / 2, H = CASE_H, T2 = THICK / 2, sg = back ? 1 : -1; // gáy ở phía x = sg · W/2 (trước: trái · sau: phải)
+  // camera: lệch về phía gáy ~50° (thấy rõ gáy), cao ~24°, cách ~55 cm — như ảnh chụp sản phẩm
+  const az = (50 * Math.PI) / 180 * sg, el = (24 * Math.PI) / 180, dist = 560;
+  const target: V3 = [-sg * 12, 52, 40];
+  const cam: V3 = [target[0] + Math.sin(az) * Math.cos(el) * dist, target[1] + Math.sin(el) * dist, target[2] + Math.cos(az) * Math.cos(el) * dist];
+  const proj = camera(cam, target);
+  const R = DISC_R, disc: V3 = [-sg * 52, 0.6, T2 + R + 36]; // đĩa nằm trên bàn, phía trước lệch về phía không có gáy
+  const front: [V3, V3, V3, V3] = [[-W2, H, T2], [W2, H, T2], [W2, 0, T2], [-W2, 0, T2]];
+  const xs = sg * W2;
+  const side: [V3, V3, V3, V3] = back ? [[xs, H, T2], [xs, H, -T2], [xs, 0, -T2], [xs, 0, T2]] : [[xs, H, -T2], [xs, H, T2], [xs, 0, T2], [xs, 0, -T2]];
+  const top: V3[] = [[-W2, H, -T2], [W2, H, -T2], [W2, H, T2], [-W2, H, T2]];
+  const ring = (c: V3, r: number, y: number, n = 48): V3[] => Array.from({ length: n }, (_, i) => [c[0] + Math.cos((i / n) * Math.PI * 2) * r, y, c[2] + Math.sin((i / n) * Math.PI * 2) * r] as V3);
+  // co vừa khung (80%)
+  const all = [...front, ...side, ...top, ...ring(disc, R, 0)].map(proj);
+  const x0 = Math.min(...all.map((p) => p.x)), x1 = Math.max(...all.map((p) => p.x)), y0 = Math.min(...all.map((p) => p.y)), y1 = Math.max(...all.map((p) => p.y));
+  const k = Math.min((N * 0.8) / (x1 - x0), (N * 0.8) / (y1 - y0)), ox = N / 2 - ((x0 + x1) / 2) * k, oy = N / 2 - ((y0 + y1) / 2) * k;
+  const P = (p: V3): V2 => { const q = proj(p); return { x: ox + q.x * k, y: oy + q.y * k }; };
+  const px = (N * 0.8) / CASE_W * 1.4; // độ nét ảnh nguồn (px / mm)
 
   const out = document.createElement("canvas"); out.width = out.height = N;
   const x = out.getContext("2d")!;
   x.imageSmoothingQuality = "high";
   if (paintBg) paintBg(x, N, N);
-  const poly = (ps: V[]) => { x.beginPath(); ps.forEach((p, i) => (i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y))); x.closePath(); };
+  const poly = (ps: V2[]) => { x.beginPath(); ps.forEach((p, i) => (i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y))); x.closePath(); };
+  const blurPx = N / 1000;
 
-  // bóng hộp trên mặt bàn (đổ chéo về phía sau)
-  const base = [corners[3], corners[2], corners[7], corners[6]].map(P), sh = { x: back ? -14 * s : 14 * s, y: -4 * s };
-  x.save(); x.filter = `blur(${10 * s}px)`; x.fillStyle = "rgba(0,0,0,0.22)";
-  poly([base[0], base[1], { x: base[1].x + sh.x, y: base[1].y + sh.y - 40 * s }, { x: base[0].x + sh.x, y: base[0].y + sh.y - 40 * s }]); x.fill();
-  x.restore();
-  x.save(); x.filter = `blur(${2 * s}px)`; x.fillStyle = "rgba(0,0,0,0.28)"; poly(base); x.fill(); x.restore();
+  // bóng trên mặt bàn: bóng dài mềm đổ về sau (đèn phía trước-bên) + bóng tiếp xúc sát đáy
+  const foot: V3[] = [[-W2, 0, -T2], [W2, 0, -T2], [W2, 0, T2], [-W2, 0, T2]];
+  const longSh: V3[] = [[-W2 + 18 * -sg, 0, -T2 - 70], [W2 + 18 * -sg, 0, -T2 - 70], [W2, 0, T2], [-W2, 0, T2]];
+  x.save(); x.filter = `blur(${22 * blurPx}px)`; x.fillStyle = "rgba(0,0,0,0.20)"; poly(longSh.map(P)); x.fill(); x.restore();
+  x.save(); x.filter = `blur(${3 * blurPx}px)`; x.fillStyle = "rgba(0,0,0,0.38)"; poly(foot.map(P)); x.fill(); x.restore();
+  // bóng đĩa
+  x.save(); x.filter = `blur(${8 * blurPx}px)`; x.fillStyle = "rgba(0,0,0,0.22)"; poly(ring([disc[0] + 4, 0, disc[2] - 6], R * 0.98, 0).map(P)); x.fill(); x.restore();
 
-  // mặt trên (nhựa mỏng)
-  const top = [corners[0], corners[1], corners[5], corners[4]].map(P);
-  x.save(); poly(top); const tg = x.createLinearGradient(top[0].x, top[0].y, top[2].x, top[2].y);
-  tg.addColorStop(0, "rgba(250,252,255,0.95)"); tg.addColorStop(1, "rgba(205,212,222,0.95)"); x.fillStyle = tg; x.fill();
-  x.strokeStyle = "rgba(0,0,0,0.12)"; x.lineWidth = Math.max(1, 0.3 * s); x.stroke(); x.restore();
+  // mặt trên (nhựa)
+  const tp = top.map(P);
+  poly(tp); const tg = x.createLinearGradient(tp[0].x, tp[0].y, tp[2].x, tp[2].y);
+  tg.addColorStop(0, "rgba(245,248,252,0.98)"); tg.addColorStop(1, "rgba(212,218,228,0.98)"); x.fillStyle = tg; x.fill();
+  x.strokeStyle = "rgba(0,0,0,0.12)"; x.lineWidth = Math.max(1, N / 1600); x.stroke();
 
-  // gáy: bên trái (mặt trước) / bên phải (mặt sau)
-  const spine = spineCanvas(s, inp.backOut ?? null, back ? 1 : 0), so = P(back ? corners[1] : corners[0]);
-  x.save(); x.setTransform(d.x, d.y, 0, 1, so.x, so.y); x.drawImage(spine, 0, 0); x.restore();
+  // gáy
+  const sc = spineCanvas(px, inp.backOut ?? null, back ? 1 : 0);
+  quad3(x, sc, { x: 0, y: 0, w: sc.width, h: sc.height }, side, P, 4);
+  x.save(); poly(side.map(P)); x.fillStyle = "rgba(0,0,0,0.10)"; x.fill(); x.restore(); // mặt bên tối hơn chút
 
-  // mặt hộp: ảnh hộp đóng (mặt trước) / mặt sau — biến đổi affine theo trục u
-  const face = objectCanvas(back ? "back" : "closed", s, inp, o).c, cr = caseRect(face, back);
-  const a = u.x * (CASE_W * s) / cr.w, b = u.y * (CASE_W * s) / cr.w, dd = (CASE_H * s) / cr.h, fo = P(O);
-  x.save(); poly([corners[0], corners[1], corners[2], corners[3]].map(P)); x.clip();
-  x.setTransform(a, b, 0, dd, fo.x - a * cr.x, fo.y - b * cr.x - dd * cr.y); x.drawImage(face, 0, 0); x.restore();
-  // ánh sáng chéo trên mặt hộp
-  x.save(); poly([corners[0], corners[1], corners[2], corners[3]].map(P)); x.clip();
-  const lg = x.createLinearGradient(P(corners[0]).x, P(corners[0]).y, P(corners[2]).x, P(corners[2]).y);
-  lg.addColorStop(0, "rgba(255,255,255,0.12)"); lg.addColorStop(0.45, "rgba(255,255,255,0)"); lg.addColorStop(1, "rgba(0,0,0,0.08)");
+  // mặt hộp (ảnh hộp đóng / mặt sau)
+  const face = objectCanvas(back ? "back" : "closed", px, inp, o).c, cr = caseRect(face, back);
+  quad3(x, face, cr, front, P, 12);
+  const fp = front.map(P);
+  x.save(); poly(fp); x.clip();
+  const lg = x.createLinearGradient(fp[0].x, fp[0].y, fp[2].x, fp[2].y);
+  lg.addColorStop(0, "rgba(255,255,255,0.14)"); lg.addColorStop(0.5, "rgba(255,255,255,0)"); lg.addColorStop(1, "rgba(0,0,0,0.07)");
   x.fillStyle = lg; x.fillRect(0, 0, N, N); x.restore();
+  // mép nhựa sáng ở cạnh trước
+  x.strokeStyle = "rgba(255,255,255,0.7)"; x.lineWidth = Math.max(1, N / 1400);
+  x.beginPath(); const e0 = P(back ? front[1] : front[0]), e1 = P(back ? front[2] : front[3]); x.moveTo(e0.x, e0.y); x.lineTo(e1.x, e1.y); x.stroke();
 
   // đĩa nằm trên bàn
   if (inp.disc !== undefined) {
-    const dsk = objectCanvas("disc", s, inp, o), c = P(discC);
-    x.save(); x.translate(c.x, c.y); x.scale(1, DY);
-    x.shadowColor = "rgba(0,0,0,0.25)"; x.shadowBlur = 8 * s; x.shadowOffsetY = 6 * s;
-    x.drawImage(dsk.c, -dsk.ax, -dsk.ay); x.restore();
+    const dsk = objectCanvas("disc", px, inp, o), sp = sprites(), r = sp ? sp.sheet.disc.r * dsk.c.width : dsk.c.width / 2; // bán kính đĩa trong canvas
+    quad3(x, dsk.c, { x: dsk.ax - r, y: dsk.ay - r, w: r * 2, h: r * 2 },
+      [[disc[0] - R, disc[1], disc[2] - R], [disc[0] + R, disc[1], disc[2] - R], [disc[0] + R, disc[1], disc[2] + R], [disc[0] - R, disc[1], disc[2] + R]], P, 14);
   }
   // grain 3%
   x.save(); x.globalAlpha = 0.03; x.globalCompositeOperation = paintBg ? "overlay" : "source-atop";
