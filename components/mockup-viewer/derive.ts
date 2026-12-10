@@ -18,16 +18,16 @@ export function deriveMockup(layout: MockLayout | null, imgs: Imgs, box: boolean
     if (layout.disc) regionImages.disc = imgs.d ?? null;
   }
   const bookletPages = layout && layout.front >= 4 ? Array.from({ length: layout.front }, (_, i) => imgs[`f${i + 1}`] ?? null) : null;
-  // ảnh cho hộp 3D: undefined = không có giấy · null = giấy trắng (thuộc gói nhưng chưa có ảnh / mặt trong của gói 1 mặt)
+  // ảnh cho hộp 3D: undefined = không có giấy (nhựa trong suốt — cả mặt trong của gói 1 mặt) · null = giấy trắng (thuộc gói nhưng chưa có ảnh)
   let images3d: Cd3DImages;
   if (!layout || box) images3d = { disc: imgs.d ?? null };
   else {
     const booklet = layout.front >= 4;
     images3d = {
       frontOut: layout.front ? imgs.f1 ?? null : undefined,
-      frontIn: layout.front ? (booklet ? imgs[`f${layout.front}`] : imgs.f2) ?? null : undefined,
+      frontIn: booklet ? imgs[`f${layout.front}`] ?? null : layout.front >= 2 ? imgs.f2 ?? null : undefined, // gói 1 mặt: mặt trong để nhựa trong suốt
       backOut: layout.back ? imgs.b1 ?? null : undefined,
-      backIn: layout.back ? imgs.b2 ?? null : undefined,
+      backIn: layout.back >= 2 ? imgs.b2 ?? null : undefined,
       disc: imgs.d ?? null,
     };
   }
@@ -38,9 +38,9 @@ export function deriveMockup(layout: MockLayout | null, imgs: Imgs, box: boolean
   const system: SystemInput = pack === "box" ? { pack, disc: imgs.d ?? null, pages: [] } : {
     pack,
     frontOut: l.front ? imgs.f1 ?? null : undefined,
-    frontIn: booklet ? imgs[`f${l.front}`] ?? null : l.front >= 2 ? imgs.f2 ?? null : l.front ? null : undefined,
+    frontIn: booklet ? imgs[`f${l.front}`] ?? null : l.front >= 2 ? imgs.f2 ?? null : undefined, // 1 mặt: trong suốt (không giấy trắng)
     backOut: l.back ? imgs.b1 ?? null : undefined,
-    backIn: l.back >= 2 ? imgs.b2 ?? null : l.back ? null : undefined,
+    backIn: l.back >= 2 ? imgs.b2 ?? null : undefined,
     disc: imgs.d ?? null,
     pages: booklet ? Array.from({ length: l.front }, (_, i) => imgs[`f${i + 1}`] ?? null) : [],
   };
