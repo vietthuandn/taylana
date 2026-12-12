@@ -19,6 +19,27 @@ async function bitmap(key: string, blob: Blob) {
 }
 /** vẽ ảnh phủ kín (cover) vào khung W × H px, xoay rot (độ), căn chỉnh adj (phóng ≥ 1 + dịch, luôn phủ kín khung) — dùng chung cho xem trước + in */
 export function drawAdj(x: CanvasRenderingContext2D, bmp: CanvasImageSource & { width: number; height: number }, W: number, H: number, rot: number, adj?: Adj | null) {
+  const e = Math.max(0, Math.min(0.15, adj?.e ?? 0));
+  if (e > 0) {
+    // "Mở rộng lề": vẽ ảnh đã căn vào khung phụ rồi thu nhỏ vào trong; 4 dải lề + 4 góc lấp bằng ẢNH PHẢN CHIẾU của mép tương ứng
+    const C = document.createElement("canvas"); C.width = W; C.height = H;
+    drawAdj(C.getContext("2d")!, bmp, W, H, rot, { ...adj!, e: 0 });
+    const ex = Math.round(e * W), ey = Math.round(e * W), iw = W - ex * 2, ih = H - ey * 2, sx = W / iw, sy = H / ih;
+    const sw = ex * sx, sh = ey * sy; // bề rộng vùng nguồn tương ứng 1 dải lề
+    x.save(); x.imageSmoothingQuality = "high";
+    x.drawImage(C, ex, ey, iw, ih);
+    const flip = (sxx: number, syy: number, sww: number, shh: number, dx: number, dy: number, dw: number, dh: number, fx: boolean, fy: boolean) => {
+      x.save(); x.translate(dx + (fx ? dw : 0), dy + (fy ? dh : 0)); x.scale(fx ? -1 : 1, fy ? -1 : 1); x.drawImage(C, sxx, syy, sww, shh, 0, 0, dw, dh); x.restore();
+    };
+    flip(0, 0, sw, H, 0, ey, ex, ih, true, false); // trái
+    flip(W - sw, 0, sw, H, W - ex, ey, ex, ih, true, false); // phải
+    flip(0, 0, W, sh, ex, 0, iw, ey, false, true); // trên
+    flip(0, H - sh, W, sh, ex, H - ey, iw, ey, false, true); // dưới
+    flip(0, 0, sw, sh, 0, 0, ex, ey, true, true); flip(W - sw, 0, sw, sh, W - ex, 0, ex, ey, true, true); // 2 góc trên
+    flip(0, H - sh, sw, sh, 0, H - ey, ex, ey, true, true); flip(W - sw, H - sh, sw, sh, W - ex, H - ey, ex, ey, true, true); // 2 góc dưới
+    x.restore();
+    return;
+  }
   const swap = (((rot % 360) + 360) / 90) % 2 === 1, bw = swap ? bmp.height : bmp.width, bh = swap ? bmp.width : bmp.height;
   const z = Math.max(1, adj?.z ?? 1), k = Math.max(W / bw, H / bh) * z;
   const mx = (bw * k - W) / 2, my = (bh * k - H) / 2;

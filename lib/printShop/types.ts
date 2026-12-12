@@ -18,7 +18,7 @@ export const packsOf = (o: Pick<Order, "packs" | "package_id" | "qty">): PackQty
   o.packs?.length ? o.packs : o.package_id ? [{ id: o.package_id, qty: Math.max(1, o.qty || 1) }] : [];
 export type Item = { id: string; order_id: string; slot: string; file_name: string; w: number; h: number; rot: number; adj?: Adj | null };
 /** căn chỉnh ảnh trong ô: x, y = dịch tâm ảnh theo tỉ lệ khung (bị kẹp để ảnh luôn phủ kín) · z = phóng to (≥ 1, 1 = vừa phủ kín) */
-export type Adj = { x: number; y: number; z: number };
+export type Adj = { x: number; y: number; z: number; e?: number }; // e = "Mở rộng lề": thu ảnh vào trong (tỉ lệ bề ngang khung), lề ngoài lấp bằng ảnh phản chiếu ở mép
 export type Addon = { id: string; code: string; name: string; w_cm: number; h_cm: number; sides: string[]; rounded: boolean; group_key: "front" | "back" | "card"; sort_order: number; is_active: boolean };
 export type Rule = { id: string; pattern: string; result: "package" | "addon" | "skip" | "music"; package_id: string | null; package_front: number | null; package_label: string | null; addon_id: string | null; addon_code: string | null; sort_order: number };
 /** gói CD (tuỳ chọn Loại của sản phẩm CD): số trang bìa trước / booklet, số mặt bìa sau, có mặt đĩa */

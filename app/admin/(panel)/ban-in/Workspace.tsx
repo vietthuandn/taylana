@@ -497,9 +497,9 @@ function Viewer({ o, slot, batchId, item, onClose, onReplace, onRotate, onDelete
     if (!bmp) return a;
     const r = item?.rot ?? 0, swap = (r / 90) % 2 === 1, bw = swap ? bmp.height : bmp.width, bh = swap ? bmp.width : bmp.height;
     const z = Math.max(1, Math.min(5, a.z)), k = Math.max(CW / bw, CH / bh) * z, mx = (bw * k - CW) / 2 / CW, my = (bh * k - CH) / 2 / CH;
-    return { z, x: Math.max(-mx, Math.min(mx, a.x)), y: Math.max(-my, Math.min(my, a.y)) };
+    return { z, x: Math.max(-mx, Math.min(mx, a.x)), y: Math.max(-my, Math.min(my, a.y)), ...(a.e ? { e: Math.max(0, Math.min(0.15, a.e)) } : {}) };
   };
-  const commit = (a: Adj) => { clearTimeout(saveT.current); saveT.current = setTimeout(() => onAdj(a.z === 1 && !a.x && !a.y ? null : a), 300); };
+  const commit = (a: Adj) => { clearTimeout(saveT.current); saveT.current = setTimeout(() => onAdj(a.z === 1 && !a.x && !a.y && !a.e ? null : a), 300); };
   const set = (a: Adj, save = false) => { const c = clampAdj(a); setAdj(c); if (save) commit(c); };
   const w = warn(slot, item);
   // bìa sau: 2 nếp gấp gáy (mặt trong thêm spine) — giống mẫu Back cover
@@ -528,6 +528,15 @@ function Viewer({ o, slot, batchId, item, onClose, onReplace, onRotate, onDelete
           <input type="range" min={1} max={5} step={0.01} value={adj.z} onChange={(e) => set({ ...adj, z: Number(e.target.value) }, true)} className="w-40 accent-[#ff5fa2]" />
           <span className="tabular-nums">{Math.round(adj.z * 100)}%</span>
           <button type="button" onClick={() => set({ x: 0, y: 0, z: 1 }, true)} className="font-medium text-[#ff5fa2]">Căn lại</button>
+        </div>
+        {/* Mở rộng lề: thu ảnh vào trong, lề ngoài lấp bằng ảnh phản chiếu ở mép — chữ sát mép lùi vào trong */}
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-[12px] text-[#52525b]">
+          <button type="button" onClick={() => set({ ...adj, e: (adj.e ?? 0) ? 0 : 3 / slot.w }, true)}
+            className={cx("rounded-full border px-3 py-1 font-semibold", adj.e ? "border-[#ff5fa2] bg-[#fff0f6] text-[#ff5fa2]" : "border-[#e5e5e7] text-[#3f3f46] hover:border-[#ff5fa2]")}>Extended</button>
+          <span>Lùi vào</span>
+          <input type="range" min={0} max={8} step={0.5} value={Math.round((adj.e ?? 0) * slot.w * 2) / 2} onChange={(e) => set({ ...adj, e: Number(e.target.value) / slot.w }, true)} className="w-32 accent-[#ff5fa2]" />
+          <span className="tabular-nums">{Math.round((adj.e ?? 0) * slot.w * 2) / 2} mm</span>
+          <span className="text-[#a1a1aa]">Thu ảnh vào trong, lề ngoài lấp bằng ảnh phản chiếu ở mép — chữ sát mép không bị cắt</span>
           <span className="text-[#a1a1aa]">Kéo ảnh để xê dịch · lăn chuột để phóng (không nhỏ hơn khung){folds.length ? " · nét đứt = nếp gấp gáy" : ""}</span>
         </div>
         {w && <p className="mt-1 text-[12px] font-medium text-[#b45309]">{w.join(" · ")}</p>}
