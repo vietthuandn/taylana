@@ -12,6 +12,8 @@ export async function setActiveHomeVariant(id: string): Promise<{ error?: string
   const { error } = await supabase.from("site_settings").upsert({ key: "active_home_variant", value: id, updated_at: new Date().toISOString() });
   if (error) return { error: error.message };
   revalidatePath("/");
+  revalidatePath("/thiet-ke");
+  revalidatePath("/lien-he");
   revalidatePath("/admin/giao-dien");
   return {};
 }
