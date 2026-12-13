@@ -25,6 +25,7 @@ import { normalizeTheme } from "@/lib/theme";
 import { defaultContactItems, normalizeDesignPage, normalizeItems } from "@/lib/tileItems";
 import { defaultContact, type ContactSettings } from "@/lib/settings";
 import { ContactItemsForm } from "./ContactItemsForm";
+import { HomeLockToggle } from "./HomeLockToggle";
 
 const mergeContact = (v: unknown): ContactSettings => ({ ...defaultContact, ...((v && typeof v === "object" ? v : {}) as Partial<ContactSettings>) });
 
@@ -54,7 +55,7 @@ export default async function HomeVariantsAdmin({ searchParams }: { searchParams
       <div className="mb-6"><ResponsiveTabs value={tab} tabs={[{ id: "trang-chu", label: "Trang chủ", href: "/admin/giao-dien" }, { id: "thiet-ke", label: "Thiết kế", href: "/admin/giao-dien?tab=thiet-ke" }, { id: "lien-he", label: "Liên hệ", href: "/admin/giao-dien?tab=lien-he" }, { id: "khac", label: "Khác", href: "/admin/giao-dien?tab=khac" }, { id: "theme", label: "Theme", href: "/admin/giao-dien?tab=theme" }]} /></div>
       {tab === "khac" ? <StatusPagesForm initial={normalizeStatus(sp.data?.value)} /> : tab === "lien-he" ? <ContactItemsForm initial={normalizeItems(ci.data?.value, defaultContactItems(mergeContact(ct.data?.value)), { emptyHref: true })} /> : tab === "thiet-ke" ? <DesignPageForm initial={normalizeDesignPage(dp.data?.value)} /> : tab === "theme"
         ? <ThemeForm {...themesOf(tl.data?.value, normalizeTheme(th.data?.value))} />
-        : <VariantGrid variants={homeVariantMeta().filter((v) => !deleted.includes(v.id))} active={active} notes={notes} notesReady={!n.error} />}
+        : <><HomeLockToggle /><VariantGrid variants={homeVariantMeta().filter((v) => !deleted.includes(v.id))} active={active} notes={notes} notesReady={!n.error} /></>}
     </AdminPage>
   );
 }
