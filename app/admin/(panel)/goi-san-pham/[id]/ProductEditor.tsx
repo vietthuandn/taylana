@@ -234,7 +234,7 @@ function OptionForm({ o, isType, hasPreset, onCancel, onSave }: { o: Partial<Opt
           <p className="text-[13px] font-semibold sm:col-span-3">Preset thiết kế (Custom CD, Gửi file)</p>
           <Field label="Số trang Bìa trước">
             <Select value={r.front_pages ?? 0} onChange={(e) => setR({ ...r, front_pages: Number(e.target.value) })}>
-              {[0, 1, 2, 4, 8, 12].map((n) => <option key={n} value={n}>{n === 0 ? "Không có" : n >= 4 ? `${n} (booklet)` : n}</option>)}
+              {[0, 1, 2, 4, 8, 12, 16].map((n) => <option key={n} value={n}>{n === 0 ? "Không có" : n >= 4 ? `${n} (booklet)` : n}</option>)}
             </Select>
           </Field>
           <Field label="Số trang Bìa sau">
