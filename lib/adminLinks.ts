@@ -31,6 +31,7 @@ export const adminGroups: { title: string; links: AdminLink[] }[] = [
     { href: "/admin/tai-chinh/nguyen-lieu", label: "Nguyên liệu", icon: "boxes", group: "Tài chính" },
     { href: "/admin/tai-chinh/cong-thuc", label: "Công thức giá vốn", icon: "recipe", group: "Tài chính" },
     { href: "/admin/tai-chinh/nhap", label: "Nhập dữ liệu Shopee", icon: "upload", group: "Tài chính" },
+    { href: "/admin/bao-gia", label: "Báo giá nhà cung cấp", icon: "quote", group: "Tài chính" },
   ] },
   { title: "Hệ thống", links: [
     { href: "/admin/thanh-toan", label: "Thanh toán", icon: "card", group: "Hệ thống" },

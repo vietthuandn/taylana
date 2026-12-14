@@ -1,6 +1,4 @@
-import { getStatusPageCached, isHomeLocked } from "@/lib/statusPagesLoad";
-import { StatusView } from "@/components/site/StatusView";
-import { HomeLock } from "@/components/site/HomeLock";
+import { SiteLock } from "@/components/site/SiteLock";
 import { DEFAULT_HOME_VARIANT, getActiveHomeVariant, getHomeData } from "@/lib/homeData";
 import { findHomeVariant } from "@/lib/homeVariants";
 
@@ -11,8 +9,7 @@ export const metadata = { title: { absolute: "Taylana Printing Service" } };
 
 export default async function HomePage() {
   // "Khoá trang chủ": khách thấy trang đơn giản như 404 phủ kín màn hình (không nút điều hướng) — admin đã đăng nhập thì lớp phủ tự bỏ
-  const locked = await isHomeLocked();
-  const lock = locked ? <HomeLock><StatusView full page={{ ...(await getStatusPageCached("notfound")), message: "Trang này không tồn tại.\nLiên hệ admin nếu muốn vào.", buttons: [] }} /></HomeLock> : null;
+  const lock = await SiteLock();
   let variant = findHomeVariant(await getActiveHomeVariant()) ?? findHomeVariant(DEFAULT_HOME_VARIANT)!;
   // Mẫu bị lỗi khi dựng → tự dùng "v1-hien-tai"
   try {
