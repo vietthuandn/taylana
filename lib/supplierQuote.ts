@@ -1,5 +1,6 @@
 // Báo giá nhà cung cấp — dùng chung cho trang admin (/admin/bao-gia) và trang nhà cung cấp (/bao-gia/<token>)
-export type QuoteItem = { id: string; name: string; image_url: string | null; qty: number; unit: string; price_vnd: number | null; ship_vnd: number | null; supplier_note?: string; sort?: number };
+export type QuoteItem = { id: string; name: string; image_url: string | null; qty: number; unit: string; price_vnd: number | null; ship_vnd: number | null; supplier_note?: string; sort?: number; need_id?: string | null; chosen_at?: string | null };
+export type Need = { id: string; sort: number; name: string; image_url: string | null; qty: number; unit: string; closed_at: string | null };
 export type Quote = { id: string; token: string; title: string; supplier: string; note: string; submitted_at: string | null; created_at: string; updated_at: string };
 
 export const UNITS = ["Chiếc", "Hộp", "Thùng"];

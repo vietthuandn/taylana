@@ -33,7 +33,7 @@ export function SupplierForm({ token }: { token: string }) {
   if (d === undefined) return <div className="grid min-h-dvh place-items-center bg-[#f7f7f8]"><Loader2 className="animate-spin text-[#a1a1aa]" /></div>;
   if (d === null) return <div className="grid min-h-dvh place-items-center bg-[#f7f7f8] px-4 text-center text-[15px] text-[#52525b]">Link báo giá không tồn tại hoặc đã bị xoá.</div>;
 
-  const inp = "h-9 w-full rounded-[8px] border border-[#d4d4d8] bg-white px-2 text-right tabular-nums outline-none focus:border-[#18181b]";
+  const inp = "h-9 w-full rounded-[8px] border border-[#d4d4d8] bg-white px-2 text-right tabular-nums outline-none focus:border-[#18181b] disabled:bg-[#f4f4f5] disabled:text-[#71717a]";
   return (
     <div className="min-h-dvh bg-[#f7f7f8] px-3 py-6 text-[#18181b] sm:px-6">
       <div className="mx-auto max-w-5xl space-y-4">
@@ -63,11 +63,11 @@ export function SupplierForm({ token }: { token: string }) {
                       </button>
                     ) : <span className="text-[#a1a1aa]">—</span>}
                   </td>
-                  <td className="px-2 py-2 font-medium">{i.name}</td>
+                  <td className="px-2 py-2 font-medium">{i.name}{i.chosen_at && <span className="ml-2 rounded-full bg-[#dcfce7] px-2 py-0.5 text-[11px] font-semibold text-[#16a34a]">Đã chốt</span>}</td>
                   <td className="px-2 py-2 text-right tabular-nums">{Number(i.qty).toLocaleString("vi-VN")}</td>
                   <td className="px-2 py-2">{i.unit}</td>
-                  <td className="px-2 py-2"><input inputMode="numeric" className={inp} placeholder="0" value={fmtVnd(i.price_vnd)} onChange={(e) => patch(i.id, { price_vnd: parseVnd(e.target.value) })} /></td>
-                  <td className="px-2 py-2"><input inputMode="numeric" className={inp} placeholder="0" value={fmtVnd(i.ship_vnd)} onChange={(e) => patch(i.id, { ship_vnd: parseVnd(e.target.value) })} /></td>
+                  <td className="px-2 py-2"><input inputMode="numeric" className={inp} placeholder="0" disabled={!!i.chosen_at} value={fmtVnd(i.price_vnd)} onChange={(e) => patch(i.id, { price_vnd: parseVnd(e.target.value) })} /></td>
+                  <td className="px-2 py-2"><input inputMode="numeric" className={inp} placeholder="0" disabled={!!i.chosen_at} value={fmtVnd(i.ship_vnd)} onChange={(e) => patch(i.id, { ship_vnd: parseVnd(e.target.value) })} /></td>
                   <td className="px-2 py-2 text-right font-semibold tabular-nums">{vnd(lineTotal(i))}</td>
                 </tr>
               ))}
