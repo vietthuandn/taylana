@@ -1,11 +1,12 @@
 "use client";
 /* Bàn in → "Xem mockup" của 1 đơn: dùng lại bộ ghép cảnh mẫu hệ thống (lib/mockup/system — như trang Xem Mockup) với ảnh của
    đơn (lấy từ máy, IndexedDB): 3 bố cục Lưới · Chồng · Một (+ chọn món) và các màu nền. Không có 3D. */
-import { useEffect, useState } from "react";
-import { Download, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Download, Minus, Plus, X } from "lucide-react";
 import { saveBlob, saveZip } from "@/lib/imageTools";
 import { Button } from "@/components/admin/ui";
-import { GRADIENTS, paintBackground, type Gradient } from "@/lib/mockup/backgrounds";
+import { GRADIENTS, paintBackground, type BgChoice } from "@/lib/mockup/backgrounds";
+import { BgPicker } from "@/components/mockup-viewer/BgPicker";
 import { defaultGlass } from "@/lib/mockup/types";
 import { itemsOf, renderSystem, type SystemArrange, type SystemInput, type SystemItem } from "@/lib/mockup/system/compose";
 import { loadSprites } from "@/lib/mockup/system/sprites";
@@ -17,6 +18,18 @@ import { cx } from "@/components/admin/styles";
 const ARR: [SystemArrange, string][] = [["grid", "Lưới"], ["stack", "Chồng"], ["single", "Một món"], ["tilt", "Nghiêng"], ["tiltBack", "Nghiêng sau"]];
 const ITEM: Record<SystemItem, string> = { closed: "Hộp đóng", open: "Hộp mở", openEmpty: "Hộp mở, không đĩa", back: "Mặt sau", booklet: "Booklet", disc: "Mặt đĩa" };
 type Img = HTMLImageElement;
+type View = { zoom: number; x: number; y: number }; // phóng 0.5–2 · dời tâm (tỉ lệ cạnh ảnh)
+const FIT: View = { zoom: 1, x: 0, y: 0 };
+/** ghép: nền đang chọn + mockup (nền trong suốt) phóng / dời theo view */
+function compose(N: number, art: HTMLCanvasElement, bg: BgChoice, v: View) {
+  const c = document.createElement("canvas"); c.width = c.height = N;
+  const x = c.getContext("2d")!;
+  paintBackground(x, N, N, bg);
+  const s = N * v.zoom;
+  x.imageSmoothingQuality = "high";
+  x.drawImage(art, N / 2 + v.x * N - s / 2, N / 2 + v.y * N - s / 2, s, s);
+  return c;
+}
 
 /** ảnh của ô (đã xoay theo Bàn in) → canvas dùng như ảnh cho bộ ghép cảnh */
 async function imgOf(batch: string, order: string, slot: string, rot: number, adj?: Adj | null): Promise<Img | undefined> {
@@ -37,7 +50,21 @@ export function MockupModal({ o, pack, pre = "", batchId, items, onClose }: { o:
   const [input, setInput] = useState<SystemInput | null>(null);
   const [arrange, setArrange] = useState<SystemArrange>("grid");
   const [single, setSingle] = useState<SystemItem>("closed");
-  const [bg, setBg] = useState<Gradient>(GRADIENTS[0]);
+  const [bg, setBg] = useState<BgChoice>({ kind: "gradient", g: GRADIENTS[0] });
+  const [view, setView] = useState<View>(FIT);
+  const [art, setArt] = useState<HTMLCanvasElement | null>(null); // mockup nền trong suốt
+  const hi = view.zoom > 1.05; // phóng to → dựng mockup nét hơn
+  const box = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ sx: number; sy: number; v0: View } | null>(null);
+  const zoomBy = (d: number) => setView((v) => ({ ...v, zoom: Math.round(Math.min(2, Math.max(0.5, v.zoom + d)) * 100) / 100 }));
+  // lăn chuột trên ảnh = phóng to / thu nhỏ (chặn cuộn trang)
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const h = (e: WheelEvent) => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 0.05 : -0.05); };
+    el.addEventListener("wheel", h, { passive: false });
+    return () => el.removeEventListener("wheel", h);
+  }, []);
   const [url, setUrl] = useState("");
   useEffect(() => {
     (async () => {
@@ -57,14 +84,16 @@ export function MockupModal({ o, pack, pre = "", batchId, items, onClose }: { o:
     (async () => {
       await loadSprites();
       if (off) return;
-      const c = renderSystem(1200, input, { arrange, single, seed: 1, tray: "clear", glass: defaultGlass }, (ctx, w, h) => paintBackground(ctx, w, h, { kind: "gradient", g: bg }));
-      if (!off) setUrl(c.toDataURL("image/jpeg", 0.9));
+      const a = renderSystem(hi ? 2000 : 1200, input, { arrange, single, seed: 1, tray: "clear", glass: defaultGlass }, null);
+      if (!off) setArt(a);
     })();
     return () => { off = true; };
-  }, [input, arrange, single, bg]);
+  }, [input, arrange, single, hi]);
+  // kéo / phóng / đổi nền: chỉ ghép lại (không dựng lại mockup)
+  useEffect(() => { if (art) setUrl(compose(1200, art, bg, view).toDataURL("image/jpeg", 0.9)); }, [art, bg, view]);
   // tải về (2400 px, JPG): kiểu đang xem · hoặc tất cả kiểu (.zip) để gửi khách
   const [busy, setBusy] = useState("");
-  const shot = (a: SystemArrange, sg: SystemItem) => new Promise<Blob>((res, rej) => renderSystem(2400, input!, { arrange: a, single: sg, seed: 1, tray: "clear", glass: defaultGlass }, (ctx, w, h) => paintBackground(ctx, w, h, { kind: "gradient", g: bg })).toBlob((b) => (b ? res(b) : rej(new Error("Không xuất được ảnh"))), "image/jpeg", 0.92));
+  const shot = (a: SystemArrange, sg: SystemItem) => new Promise<Blob>((res, rej) => compose(2400, renderSystem(Math.round(2400 * Math.min(1.6, Math.max(1, view.zoom))), input!, { arrange: a, single: sg, seed: 1, tray: "clear", glass: defaultGlass }, null), bg, view).toBlob((b) => (b ? res(b) : rej(new Error("Không xuất được ảnh"))), "image/jpeg", 0.92));
   const base = `Mockup-${o.seq}-${(o.username || o.order_code || "don").replace(/[^\w-]+/g, "-")}`;
   async function downloadOne() {
     if (!input) return; setBusy("one");
@@ -89,19 +118,29 @@ export function MockupModal({ o, pack, pre = "", batchId, items, onClose }: { o:
           <span className="text-[12px] text-[#a1a1aa]">{pack?.name}</span>
           <button type="button" onClick={onClose} className="ml-auto grid h-8 w-8 place-items-center rounded-[6px] hover:bg-[#f4f4f5]" aria-label="Đóng"><X size={16} /></button>
         </div>
-        <div className="flex aspect-square max-h-[62dvh] w-full items-center justify-center overflow-hidden rounded-[10px] bg-[#f4f4f5]">
+        <div ref={box} className="relative flex aspect-square max-h-[62dvh] w-full items-center justify-center overflow-hidden rounded-[10px] bg-[#f4f4f5]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {url ? <img src={url} alt="Mockup" className="h-full w-full object-contain" /> : <span className="text-[13px] text-[#a1a1aa]">Đang dựng mockup…</span>}
+          {url ? <img src={url} alt="Mockup" draggable={false} className="h-full w-full cursor-move touch-none select-none object-contain"
+            onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { sx: e.clientX, sy: e.clientY, v0: view }; }}
+            onPointerMove={(e) => { const d = drag.current; if (!d) return; const r = e.currentTarget.getBoundingClientRect(), k = Math.min(r.width, r.height); setView({ ...d.v0, x: d.v0.x + (e.clientX - d.sx) / k, y: d.v0.y + (e.clientY - d.sy) / k }); }}
+            onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} onDoubleClick={() => setView(FIT)} />
+            : <span className="text-[13px] text-[#a1a1aa]">Đang dựng mockup…</span>}
+          {/* thanh phóng: lăn chuột / kéo ảnh để dời / nhấp đúp về mặc định */}
+          <div className="absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-white/95 px-2 py-1 text-[12px] text-[#52525b] shadow">
+            <button type="button" onClick={() => zoomBy(-0.1)} aria-label="Thu nhỏ" className="grid h-7 w-7 place-items-center rounded-full border border-[#e5e5e7]"><Minus size={14} /></button>
+            <input type="range" min={0.5} max={2} step={0.05} value={view.zoom} onChange={(e) => setView((v) => ({ ...v, zoom: Number(e.target.value) }))} className="w-28 accent-[#ff5fa2]" aria-label="Phóng mockup" />
+            <button type="button" onClick={() => zoomBy(0.1)} aria-label="Phóng to" className="grid h-7 w-7 place-items-center rounded-full border border-[#e5e5e7]"><Plus size={14} /></button>
+            <span className="w-10 text-center tabular-nums">{Math.round(view.zoom * 100)}%</span>
+            <button type="button" onClick={() => setView(FIT)} className="rounded-full border border-[#e5e5e7] px-2 py-0.5 font-medium">Vừa khung</button>
+          </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
           {ARR.map(([k, l]) => <button key={k} type="button" onClick={() => setArrange(k)} className={chip(arrange === k)}>{l}</button>)}
           {arrange === "single" && input && <span className="ml-2 flex flex-wrap gap-1.5">{itemsOf(input).map((k) => <button key={k} type="button" onClick={() => setSingle(k)} className={chip(single === k)}>{ITEM[k]}</button>)}</span>}
         </div>
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {GRADIENTS.map((g) => <button key={g.id} type="button" onClick={() => setBg(g)} title={g.name} aria-label={g.name} className={cx("h-8 w-8 rounded-full border-2", bg.id === g.id ? "border-[#ff5fa2]" : "border-white ring-1 ring-[#e5e5e7]")} style={{ background: `linear-gradient(${g.angle}deg, ${g.stops.join(", ")})` }} />)}
-        </div>
+        <BgPicker value={bg} onChange={setBg} shop={[]} className="mt-2" />
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <p className="mr-auto text-[12px] text-[#a1a1aa]">Ô chưa có ảnh hiện trống trên mockup.</p>
+          <p className="mr-auto text-[12px] text-[#a1a1aa]">Lăn chuột / thanh trượt để phóng · kéo để dời · nhấp đúp về mặc định.</p>
           <Button variant="secondary" size="sm" icon={<Download size={14} />} loading={busy === "all"} disabled={!input || !!busy} onClick={downloadAll}>Tải tất cả kiểu (.zip)</Button>
           <Button size="sm" icon={<Download size={14} />} loading={busy === "one"} disabled={!input || !!busy} onClick={downloadOne}>Tải ảnh này</Button>
         </div>
