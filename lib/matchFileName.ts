@@ -16,6 +16,9 @@ export function normalizeName(name: string) {
     .replace(/đ/g, "d");
 }
 
+// số trang: đứng riêng ("2", "trang 2", "page-02") hoặc dính chữ viết tắt "t5", "tr2", "p3", "pg4", "trang5", "page6"
+const PAGE_NO = /(?<![a-z0-9])(?:t|tr|trang|p|pg|page)?[\s_-]*0*(\d{1,3})(?![0-9])/;
+
 export function matchFileName(fileName: string, pack: PackLayout): string | null {
   const n = normalizeName(fileName);
   const words = n.split(/[^a-z0-9]+/).filter(Boolean);
@@ -40,7 +43,7 @@ export function matchFileName(fileName: string, pack: PackLayout): string | null
   if (pack.front === 2 && ((has("truoc") && has("trong")) || (has("front") && has("trong")) || (has("front") && has("inside")))) return pick("f2");
   // 5. Booklet (4, 8, 12 trang): số N đứng riêng ("2", "trang 2", "page-02")
   if (pack.front >= 4) {
-    const m = /(?<![a-z0-9])0*(\d{1,3})(?![a-z0-9])/.exec(n);
+    const m = PAGE_NO.exec(n);
     if (m) {
       const k = Number(m[1]);
       return k >= 1 && k <= pack.front ? `f${k}` : null;
@@ -48,6 +51,6 @@ export function matchFileName(fileName: string, pack: PackLayout): string | null
   }
   // 6. Bìa trước - Mặt Ngoài (hoặc trang 1 của booklet)
   if ((has("truoc") && has("ngoai")) || (has("front") && has("ngoai")) || (has("front") && has("outside")) ||
-      has("truoc") || has("front") || has("bia") || /(?<![a-z0-9])0*1(?![a-z0-9])/.test(n)) return pick("f1");
+      has("truoc") || has("front") || has("bia") || (PAGE_NO.exec(n)?.[1] ?? "").replace(/^0+/, "") === "1") return pick("f1");
   return null;
 }

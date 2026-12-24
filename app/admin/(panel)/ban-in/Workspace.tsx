@@ -15,7 +15,7 @@ import { BACK_FOLD, BACK_SPINE, BACK_W } from "@/lib/scrapbook/surface";
 import { delFile, fileKey, getFile, moveOrderFiles, putFile } from "@/lib/printShop/files";
 import { IMG_RE, dims, foldersFromDrop, similar, thumbUrl, type Folder } from "@/lib/printShop/img";
 import { MockupModal } from "./MockupModal";
-import { assign } from "@/lib/printShop/match";
+import { assign, matchSlot } from "@/lib/printShop/match";
 import { resolve } from "@/lib/printShop/rules";
 import { copiesOf, noMusic, packsOf, slotsOf, type Adj, type Addon, type Batch, type Item, type Order, type Pack, type Rule, type Slot } from "@/lib/printShop/types";
 import { confirmDialog } from "@/components/ui/dialog";
@@ -309,7 +309,7 @@ export function Workspace({ batchId, packs }: { batchId: string; packs: Pack[] }
       {unmatched[0] && (() => {
         const u = unmatched[0], o = orders.find((x) => x.id === u.orderId);
         if (!o) { setUnmatched((c) => c.slice(1)); return null; }
-        return <UnmatchedModal o={o} files={u.files} slots={slotsFor(o)} filled={(s) => has(o, s)} onClose={() => setUnmatched((c) => c.slice(1))}
+        return <UnmatchedModal o={o} files={u.files} slots={slotsFor(o)} filled={(s) => has(o, s)} guess={(name) => matchSlot(name, slotsFor(o), packOf(o))} onClose={() => setUnmatched((c) => c.slice(1))}
           onSave={async (pairs) => { for (const p of pairs) await saveFile(o, p.slot, p.file, p.file.name); setUnmatched((c) => c.slice(1)); }} />;
       })()}
       {folderMap && (
@@ -610,9 +610,21 @@ function Viewer({ o, slot, batchId, item, onClose, onReplace, onRotate, onDelete
 }
 
 /** file không nhận ra ô → chọn ô cho từng file */
-function UnmatchedModal({ o, files, slots, filled, onSave, onClose }: { o: Order; files: File[]; slots: Slot[]; filled: (s: string) => boolean; onSave: (p: { file: File; slot: string }[]) => Promise<void>; onClose: () => void }) {
-  const free = slots.filter((s) => !filled(s.key));
-  const [pick, setPick] = useState<Record<number, string>>(() => Object.fromEntries(files.map((_, i) => [i, free[i]?.key ?? ""])));
+function UnmatchedModal({ o, files, slots, filled, guess, onSave, onClose }: { o: Order; files: File[]; slots: Slot[]; filled: (s: string) => boolean; guess: (name: string) => string | null; onSave: (p: { file: File; slot: string }[]) => Promise<void>; onClose: () => void }) {
+  // gợi ý sẵn ô theo tên file (vd "T5" → Trang 5, kể cả ô đã có ảnh → thay ảnh cũ); không nhận ra → để trống. Mỗi ô chỉ 1 ảnh.
+  const [pick, setPick] = useState<Record<number, string>>(() => {
+    const used = new Set<string>(), out: Record<number, string> = {};
+    files.forEach((f, i) => {
+      const k = guess(f.name);
+      const c = k ? (k.startsWith("a:") ? [k] : slots.filter((x) => x.key === k || x.key.endsWith(`:${k}`)).map((x) => x.key)) : [];
+      const key = c.find((x) => !used.has(x)) ?? "";
+      if (key) used.add(key);
+      out[i] = key;
+    });
+    return out;
+  });
+  // chọn 1 ô đã gán cho ảnh khác → ảnh kia về "bỏ qua" (tránh 2 ảnh đè cùng 1 ô)
+  const choose = (i: number, v: string) => setPick((c) => { const n: Record<number, string> = {}; for (const [k, x] of Object.entries(c)) n[Number(k)] = v && x === v ? "" : x; n[i] = v; return n; });
   const urls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
   return (
@@ -626,9 +638,9 @@ function UnmatchedModal({ o, files, slots, filled, onSave, onClose }: { o: Order
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={urls[i]} alt="" className="h-12 w-12 rounded-[4px] object-cover" />
               <span className="min-w-0 flex-1 truncate text-[13px]" title={f.name}>{f.name}</span>
-              <select value={pick[i]} onChange={(e) => setPick({ ...pick, [i]: e.target.value })} className="h-8 rounded-[6px] border border-[#e5e5e7] px-2 text-[13px]">
+              <select value={pick[i]} onChange={(e) => choose(i, e.target.value)} className="h-8 rounded-[6px] border border-[#e5e5e7] px-2 text-[13px]">
                 <option value="">— bỏ qua —</option>
-                {slots.map((s) => <option key={s.key} value={s.key}>{s.label}{filled(s.key) ? " (thay ảnh cũ)" : ""}</option>)}
+                {slots.map((s) => { const by = Object.entries(pick).find(([k, x]) => x === s.key && Number(k) !== i); return <option key={s.key} value={s.key}>{s.label}{filled(s.key) ? " (thay ảnh cũ)" : ""}{by ? ` ← đang chọn cho ${files[Number(by[0])].name}` : ""}</option>; })}
               </select>
             </li>
           ))}
