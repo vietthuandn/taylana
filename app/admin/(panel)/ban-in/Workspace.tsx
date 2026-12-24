@@ -5,14 +5,14 @@
    Ảnh chỉ lưu trên máy (IndexedDB). Lọc: Tất cả / Thiếu ảnh / Đủ ảnh / Đã in / Chưa xác định · tìm username · chọn đơn để in. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowLeft, Box, Check, Copy, FileText, FolderInput, HardDrive, Plus, RotateCw, Search, Settings, Trash2, Upload, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRightLeft, Box, Check, Copy, FileText, FolderInput, HardDrive, Plus, RotateCw, Search, Settings, Trash2, Upload, X } from "lucide-react";
 import { DriveImport } from "@/components/drive/DriveImport";
 import { driveEnabled } from "@/lib/drive";
 import { mmToPx } from "@/lib/print";
-import { deleteItem, deleteOrder, getBatch, insertOrders, insertRule, listAddons, listItems, listOrders, listRules, patchItemAdj, patchOrder, upsertItem } from "@/lib/printShop/db";
+import { createBatch, deleteItem, deleteOrder, getBatch, listBatches, insertOrders, insertRule, listAddons, listItems, listOrders, listRules, patchItemAdj, patchOrder, upsertItem } from "@/lib/printShop/db";
 import { drawAdj } from "@/lib/printShop/pdf";
 import { BACK_FOLD, BACK_SPINE, BACK_W } from "@/lib/scrapbook/surface";
-import { delFile, fileKey, getFile, putFile } from "@/lib/printShop/files";
+import { delFile, fileKey, getFile, moveOrderFiles, putFile } from "@/lib/printShop/files";
 import { IMG_RE, dims, foldersFromDrop, similar, thumbUrl, type Folder } from "@/lib/printShop/img";
 import { MockupModal } from "./MockupModal";
 import { assign } from "@/lib/printShop/match";
@@ -42,6 +42,7 @@ export function Workspace({ batchId, packs }: { batchId: string; packs: Pack[] }
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<Set<string>>(new Set());
+  const [moving, setMoving] = useState(false);
   const [importing, setImporting] = useState(false);
   const [settings, setSettings] = useState(false);
   const [viewer, setViewer] = useState<{ order: Order; slot: Slot } | null>(null);
@@ -271,6 +272,7 @@ export function Workspace({ batchId, packs }: { batchId: string; packs: Pack[] }
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm username / mã đơn" className="h-9 w-[220px] rounded-[8px] border border-[#e5e5e7] bg-white pl-8 pr-2 text-[13px] outline-none focus:border-[#ff5fa2]" />
         </label>
         <Button size="sm" variant="secondary" icon={<Check size={14} />} onClick={() => setSel(new Set(orders.filter((o) => stat(o).full && o.status !== "printed").map((o) => o.id)))}>Chọn tất cả đơn đủ ảnh</Button>
+        {sel.size > 0 && <Button size="sm" variant="secondary" icon={<ArrowRightLeft size={14} />} onClick={() => setMoving(true)}>Chuyển {sel.size} đơn sang phiên khác</Button>}
         {sel.size > 0 && <button type="button" onClick={() => setSel(new Set())} className="text-[13px] text-[#71717a] hover:text-[#18181b]">Bỏ chọn</button>}
       </div>
       {!orders.length && <p className="rounded-[12px] border border-dashed border-[#d4d4d8] bg-white p-8 text-center text-[14px] text-[#71717a]">Chưa có đơn — bấm “Thêm đơn” (file Excel Shopee, ảnh chụp màn hình hoặc nhập tay).</p>}
@@ -283,6 +285,17 @@ export function Workspace({ batchId, packs }: { batchId: string; packs: Pack[] }
         ))}
       </div>
 
+      {moving && <MoveDialog batchId={batchId} count={sels.length} onClose={() => setMoving(false)} onMove={async (to, name) => {
+        const ids = sels.map((o) => o.id);
+        // đơn chuyển sang nối tiếp cuối danh sách của phiên đích; ảnh trên máy đổi khoá theo phiên mới
+        const base = Math.max(0, ...(await listOrders(to)).map((x) => x.seq));
+        for (const [i, o] of sels.entries()) await patchOrder(o.id, { batch_id: to, seq: base + i + 1 });
+        const n = await moveOrderFiles(batchId, to, ids).catch(() => 0);
+        setOrders((c) => c.filter((x) => !sel.has(x.id)));
+        setItems((c) => c.filter((x) => !sel.has(x.order_id)));
+        setSel(new Set()); setMoving(false);
+        toast(`Đã chuyển ${ids.length} đơn${n ? ` (${n} ảnh)` : ""} sang “${name}”`, "ok", { label: "Mở phiên đó", href: `/admin/ban-in/${to}` });
+      }} />}
       <PrintBar batch={batch} orders={orders} selected={sels} packs={packs} addons={addons} items={items} stat={stat} slotsFor={slotsFor}
         onBatch={setBatch} onOrders={(ids, v) => setOrders((c) => c.map((o) => (ids.includes(o.id) ? { ...o, ...v } : o)))} />
 
@@ -327,6 +340,51 @@ export function Workspace({ batchId, packs }: { batchId: string; packs: Pack[] }
 }
 
 /** khổ ô ảnh nhỏ theo hình dạng thật */
+/** chọn phiên in đích (hoặc tạo phiên mới) để chuyển các đơn đang chọn */
+function MoveDialog({ batchId, count, onClose, onMove }: { batchId: string; count: number; onClose: () => void; onMove: (to: string, name: string) => Promise<void> }) {
+  const [list, setList] = useState<Batch[] | null>(null);
+  const [to, setTo] = useState("");
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { listBatches().then((b) => setList(b.filter((x) => x.id !== batchId))).catch(() => setList([])); }, [batchId]);
+  const go = async () => {
+    setBusy(true);
+    try {
+      if (to === "new") { const b = await createBatch(name.trim() || `In ngày ${new Date().getDate()}/${new Date().getMonth() + 1}`); await onMove(b.id, b.name); }
+      else { const b = list?.find((x) => x.id === to); if (b) await onMove(b.id, b.name); }
+    } catch (e) { toast(e instanceof Error ? e.message : "Chuyển không được", "err"); }
+    setBusy(false);
+  };
+  return (
+    <div className="fixed inset-0 z-[80] grid place-items-center bg-black/40 p-4" onClick={onClose}>
+      <div className="flex max-h-[85dvh] w-full max-w-[440px] flex-col rounded-[14px] bg-white" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-[#efeff1] px-4 py-3">
+          <p className="text-[15px] font-semibold">Chuyển {count} đơn sang phiên in</p>
+          <button type="button" onClick={onClose} className="rounded p-1 hover:bg-[#f4f4f5]" aria-label="Đóng"><X size={18} /></button>
+        </div>
+        <div className="flex-1 space-y-1 overflow-y-auto p-2">
+          {!list ? <p className="p-3 text-[13px] text-[#71717a]">Đang tải...</p> : list.map((b) => (
+            <label key={b.id} className={cx("flex cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2", to === b.id ? "bg-[#fff0f6]" : "hover:bg-[#fafafa]")}>
+              <input type="radio" name="move-to" checked={to === b.id} onChange={() => setTo(b.id)} className="accent-[#ff5fa2]" />
+              <span className="min-w-0 flex-1 truncate text-[14px]">{b.name}</span>
+              {b.status === "done" ? <Badge tone="green">Đã xong</Badge> : <Badge tone="amber">Đang làm</Badge>}
+            </label>
+          ))}
+          <label className={cx("flex cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2", to === "new" ? "bg-[#fff0f6]" : "hover:bg-[#fafafa]")}>
+            <input type="radio" name="move-to" checked={to === "new"} onChange={() => setTo("new")} className="accent-[#ff5fa2]" />
+            <span className="text-[14px] font-medium">+ Phiên in mới</span>
+            {to === "new" && <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên phiên" autoFocus className="h-8 min-w-0 flex-1 rounded-[8px] border border-[#e5e5e7] px-2 text-[13px] outline-none focus:border-[#ff5fa2]" />}
+          </label>
+        </div>
+        <div className="flex justify-end gap-2 border-t border-[#efeff1] px-4 py-3">
+          <Button variant="secondary" onClick={onClose}>Huỷ</Button>
+          <Button loading={busy} disabled={!to} onClick={go}>Chuyển</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function tileStyle(s: Slot, H = 76) { return { height: H, width: Math.round((H * s.w) / s.h) }; }
 function warn(s: Slot, it?: Item) {
   if (!it || !it.w) return null;

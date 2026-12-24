@@ -38,3 +38,10 @@ export async function cleanupOld(batches: { id: string; status: string; finished
   for (const b of old) n += await deleteBatchFiles(b.id).catch(() => 0);
   return n;
 }
+/** chuyển ảnh của các đơn sang phiên in khác (đổi khoá "<phiên>/<đơn>/<ô>" + chỉ mục phiên) */
+export async function moveOrderFiles(from: string, to: string, orderIds: string[]) {
+  const ids = new Set(orderIds);
+  const list = (await batchFiles(from)).filter((f) => ids.has(f.key.split("/")[1]));
+  await tx("readwrite", (s) => { for (const f of list) { s.delete(f.key); s.put({ ...f, key: to + f.key.slice(from.length), batch: to }); } });
+  return list.length;
+}
