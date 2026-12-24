@@ -18,6 +18,7 @@ export type Song = {
   style?: LyricStyle; // kiểu lời riêng của bài (trống = theo cài đặt chung)
   labels?: Record<string, string>; // tên nhãn cho từng đoạn lặp (khoá đoạn → tên)
   noMerge?: string[]; // các đoạn lặp KHÔNG gộp
+  photoAfter?: "half" | "full"; // khách chèn ảnh ngay sau bài này: nửa trang / cả trang
 };
 export type LyricStyle = "original" | "collapse" | "inline";
 export type FontSizeId = "normal" | "small" | "xsmall";
@@ -90,3 +91,8 @@ export type Block =
   | { k: "cover"; x: number; y: number; w: number; h: number }; // bìa: ảnh bìa riêng (+ tên album nếu bật)
 export type Page = { no: number; blocks: Block[] };
 export type Adjust = { dx: number; dy: number; zoom: number };
+/** Màu bìa sau (tách riêng booklet): nền, chữ, tiêu đề + lớp phủ lên ảnh nền (màu + độ đậm 0–1) */
+export type BackColors = { bg: string; ink: string; accent: string; overlay: string; alpha: number };
+/** Vị trí / cỡ tracklist trên bìa sau (mm, hệ số phóng) */
+export type BackList = { dx: number; dy: number; scale: number };
+export type PageColors = { bg: string; ink: string; accent: string };

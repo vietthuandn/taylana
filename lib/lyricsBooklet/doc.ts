@@ -4,14 +4,18 @@ import { downloadPrivate, uploadFile } from "@/lib/storage/client";
 /* Bản nháp Booklet Lyrics (IndexedDB) + lưu vào "Thiết kế của tôi" (bảng designs, ảnh lên bucket riêng tư design-assets/<user_id>/). */
 import { getBlob, putBlob } from "@/lib/blobStore";
 import { createClient } from "@/lib/supabase/client";
-import type { Adjust, Album, BackId, LayoutId, LyricsFormat, Song } from "./types";
+import type { Adjust, Album, BackColors, BackId, BackList, LayoutId, LyricsFormat, PageColors, Song } from "./types";
 
 export type LyricsDoc = {
   v: 1; kind: "lyrics-booklet";
   album: Album; songs: Song[]; pack: number; layout: LayoutId; back: BackId; paletteId: string; fmt?: LyricsFormat;
   seeds: Partial<Record<LayoutId, number>>; adjust: Record<string, Adjust>; photoIds: string[]; backPhotoId: string | null;
   slotIds?: (string | null)[]; // ô ảnh thứ i → id ảnh · null = chưa gán (ảnh mới tự điền) · "" = khách đã xoá (để trống, chờ kéo ảnh vào)
-  coverPhotoId?: string | null; // ảnh bìa riêng (trang 1); bản nháp cũ không có → ảnh đầu tiên trong photoIds là bìa
+  coverPhotoId?: string | null; // ảnh bìa (trang 1) — id 1 ảnh trong thư viện · null = chưa gán (ảnh mới tự điền) · "" = khách đã xoá. Bản nháp cũ không có → ảnh đầu tiên là bìa
+  colors?: PageColors; // màu booklet khách tự chỉnh (paletteId "custom")
+  backColors?: BackColors | null; // màu bìa sau riêng (null = theo màu booklet)
+  backAdj?: Adjust; // căn / phóng ảnh nền bìa sau
+  backList?: BackList; // vị trí / cỡ tracklist trên bìa sau
   rightsOk?: boolean; // khách đã tick "Tôi chịu trách nhiệm về bản quyền…" khi đặt in thiết kế này
   photoPaths?: Record<string, string>; // khi lưu lên tài khoản: id ảnh → đường dẫn trong design-assets
 };

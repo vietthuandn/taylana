@@ -6,7 +6,7 @@
 import { loadFont } from "@/lib/fonts/load";
 import { BACK_H_CM, BACK_SPINE_CM, BACK_W_CM, LEFT_SPINE_ROTATION, RIGHT_SPINE_ROTATION } from "@/lib/cdSpecs";
 import { contentBox } from "./layout";
-import { DEFAULT_FORMAT, FONT_SIZES, PAGE_MM as P, PT, type Adjust, type Album, type BackId, type Block, type LyricsFormat, type Page, type Palette, type Song } from "./types";
+import { DEFAULT_FORMAT, FONT_SIZES, PAGE_MM as P, PT, type Adjust, type Album, type BackColors, type BackId, type BackList, type Block, type LyricsFormat, type Page, type Palette, type Song } from "./types";
 import { collapseRepeats, toInline } from "./format";
 
 type Img = CanvasImageSource & { width: number; height: number };
@@ -141,7 +141,7 @@ function drawLine(x: CanvasRenderingContext2D, ln: LLine, t: string, X: number, 
 
 // ---------- "Nối đuôi": luồng chữ liên tục qua các cột (3 cột / trang lyrics, cột cao bằng khung nội dung) ----------
 export type FlowItem = { si: number; y: number; h: number } & ({ t: "title"; text: string; size: number } | { t: "line"; ln: LLine } | { t: "note"; text: string });
-export type Flow = { cols: FlowItem[][]; size: number; lh: number; colW: number; colH: number; endCol: number[] };
+export type Flow = { cols: FlowItem[][]; size: number; lh: number; colW: number; colH: number; endCol: number[]; photoCols: number[] };
 const COL_GAP = 4;
 let flowCache: { k: unknown[]; v: Flow } | null = null;
 export function flowLayout(c: Pick<Ctx, "songs" | "bodyFont" | "titleFont" | "minPt" | "fmt">): Flow {
@@ -149,7 +149,7 @@ export function flowLayout(c: Pick<Ctx, "songs" | "bodyFont" | "titleFont" | "mi
   if (flowCache && flowCache.k.every((v, i) => v === key[i])) return flowCache.v;
   const box = contentBox(2), colW = (box.w - COL_GAP * 2) / 3, colH = box.h;
   const fmt = c.fmt ?? DEFAULT_FORMAT, size = sizeOf(fmt, c.minPt).pt * PT, lh = size * 1.3, tSize = titleSizeOf(fmt), tlh = tSize * 1.25;
-  const out: Flow = { cols: [[]], size, lh, colW, colH, endCol: [] };
+  const out: Flow = { cols: [[]], size, lh, colW, colH, endCol: [], photoCols: [] };
   if (typeof document === "undefined") return out;
   measureCtx ??= document.createElement("canvas").getContext("2d");
   const x = measureCtx!;
@@ -177,6 +177,13 @@ export function flowLayout(c: Pick<Ctx, "songs" | "bodyFont" | "titleFont" | "mi
     }
     if (s.note.trim()) { if (y + 3.4 > colH) nextCol(); col().push({ si, y, h: 3.4, t: "note", text: s.note.trim() }); y += 3.4; }
     out.endCol.push(out.cols.length - 1);
+    // khách chèn ảnh sau bài: các cột còn lại của trang thành ảnh ("full" hoặc trang đã đầy → thêm 1 trang ảnh), bài sau sang trang mới
+    if (s.photoAfter) {
+      const pageEnd = (Math.floor((out.cols.length - 1) / 3) + 1) * 3, rest = pageEnd - out.cols.length;
+      const add = rest + (s.photoAfter === "full" || rest === 0 ? 3 : 0);
+      for (let k = 0; k < add; k++) { out.cols.push([]); out.photoCols.push(out.cols.length - 1); }
+      if (si < c.songs.length - 1) nextCol();
+    }
   });
   flowCache = { k: key, v: out };
   return out;
@@ -277,24 +284,15 @@ export function renderPage(page: Page, c: Ctx, size: number) {
     } else if (b.k === "lyrics") drawLyrics(x, b, c, hits);
     else if (b.k === "flow") drawFlow(x, b, c, hits);
     else if (b.k === "cover") {
-      // ảnh bìa riêng tràn trang; chưa có ảnh → ô xám "+ Tải ảnh bìa"
+      // ảnh bìa tràn trang (như 1 ô ảnh); chưa có ảnh → ô xám "+ Ảnh bìa"
       x.save(); x.beginPath(); x.rect(b.x, b.y, b.w, b.h); x.clip(); x.translate(b.x + b.w / 2, b.y + b.h / 2);
       if (c.cover) drawPhoto(x, c.cover, b.w, b.h, c.coverAdj, "", false);
       else {
         x.fillStyle = print ? c.palette.bg : "#ececef"; x.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
-        if (!print) { x.fillStyle = "#71717a"; x.textAlign = "center"; x.textBaseline = "middle"; x.font = `600 ${5}px "${c.bodyFont}"`; x.fillText("+ Tải ảnh bìa", 0, c.album.coverText !== false ? -b.h * 0.12 : 0); }
+        if (!print) { x.fillStyle = "#71717a"; x.textAlign = "center"; x.textBaseline = "middle"; x.font = `600 ${5}px "${c.bodyFont}"`; x.fillText("+ Ảnh bìa", 0, 0); }
       }
       x.restore();
-      if (c.album.coverText !== false) {
-        const band = { y: b.y + b.h * 0.7, h: b.h * 0.3 };
-        x.globalAlpha = 0.9; x.fillStyle = c.palette.bg; x.fillRect(b.x, band.y, b.w, band.h); x.globalAlpha = 1;
-        const box = contentBox(1);
-        x.fillStyle = c.palette.ink; x.textAlign = "left"; x.textBaseline = "alphabetic";
-        const ts = fitText(x, c.album.title || "Tên album", "700", c.titleFont, 9, box.w);
-        x.fillText(c.album.title || "Tên album", box.x, band.y + 6 + ts);
-        x.font = `400 ${3.6}px "${c.bodyFont}"`; x.fillStyle = c.palette.accent;
-        x.fillText(c.album.artist || "Tên nghệ sĩ", box.x, band.y + 12 + ts);
-      }
+      if (!print && (c.editSlot === -1 || c.hoverSlot === -1)) { x.setLineDash([1.4, 1]); x.lineWidth = 0.6; x.strokeStyle = "#ff5fa2"; x.strokeRect(b.x + 0.4, b.y + 0.4, b.w - 0.8, b.h - 0.8); }
       hits.push({ k: "cover", x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w, h: b.h, rot: 0 });
     }
     x.restore();
@@ -314,27 +312,40 @@ export function renderPage(page: Page, c: Ctx, size: number) {
 // ---------- bìa sau có tracklist (15 × 11.7 cm, 2 gáy 0.6 cm) ----------
 const BW = BACK_W_CM * 10, BH = BACK_H_CM * 10, SP = BACK_SPINE_CM * 10;
 export const BACK_MM = { w: BW, h: BH };
-export function renderBack(style: BackId, c: Ctx, bgPhoto: Img | null, widthPx: number) {
+/** Màu mặc định của bìa sau khi khách chưa tự chỉnh (theo màu booklet; mẫu "Ảnh nền" có ảnh → chữ trắng trên lớp phủ tối) */
+export function backDefaults(style: BackId, pal: Palette, hasPhoto: boolean): BackColors {
+  if (style === "photo" && hasPhoto) return { bg: pal.bg, ink: "#ffffff", accent: "#ffffff", overlay: "#000000", alpha: 0.4 };
+  return { bg: pal.bg, ink: pal.ink, accent: pal.accent, overlay: pal.bg, alpha: 0.8 };
+}
+export type BackRect = { x: number; y: number; w: number; h: number };
+export type BackOpts = { colors?: BackColors; photoAdj?: Adjust; list?: BackList; showBox?: boolean; out?: { box?: BackRect } };
+export const DEFAULT_BACK_LIST: BackList = { dx: 0, dy: 0, scale: 1 };
+/** Ảnh nền bìa sau: phủ kín, căn / phóng theo adj (giới hạn để không lộ nền) */
+export function backPhotoClamp(img: { width: number; height: number }, adj: Adjust): Adjust {
+  const z = Math.max(1, adj.zoom), s = Math.max(BW / img.width, BH / img.height) * z;
+  const mx = (img.width * s - BW) / 2, my = (img.height * s - BH) / 2;
+  return { zoom: z, dx: Math.max(-mx, Math.min(mx, adj.dx)), dy: Math.max(-my, Math.min(my, adj.dy)) };
+}
+export function renderBack(style: BackId, c: Ctx, bgPhoto: Img | null, widthPx: number, o: BackOpts = {}) {
   const k = widthPx / BW, W = Math.round(widthPx), H = Math.round(BH * k);
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
   const x = cv.getContext("2d")!;
   x.imageSmoothingQuality = "high";
   x.scale(k, k);
-  const dark = style === "photo" && !!bgPhoto;
-  x.fillStyle = c.palette.bg; x.fillRect(0, 0, BW, BH);
+  const col = o.colors ?? backDefaults(style, c.palette, !!bgPhoto);
+  x.fillStyle = col.bg; x.fillRect(0, 0, BW, BH);
   if (bgPhoto) {
-    const s = Math.max(BW / bgPhoto.width, BH / bgPhoto.height);
-    x.save(); if (style !== "photo") x.globalAlpha = 0.18;
-    x.drawImage(bgPhoto, BW / 2 - (bgPhoto.width * s) / 2, BH / 2 - (bgPhoto.height * s) / 2, bgPhoto.width * s, bgPhoto.height * s);
-    x.restore();
-    if (dark) { x.fillStyle = "rgba(0,0,0,0.45)"; x.fillRect(0, 0, BW, BH); }
+    const a = backPhotoClamp(bgPhoto, o.photoAdj ?? { dx: 0, dy: 0, zoom: 1 }), s = Math.max(BW / bgPhoto.width, BH / bgPhoto.height) * a.zoom;
+    const dw = bgPhoto.width * s, dh = bgPhoto.height * s;
+    x.drawImage(bgPhoto, BW / 2 - dw / 2 + a.dx, BH / 2 - dh / 2 + a.dy, dw, dh);
+    if (col.alpha > 0) { x.globalAlpha = Math.min(1, col.alpha); x.fillStyle = col.overlay; x.fillRect(0, 0, BW, BH); x.globalAlpha = 1; }
   }
-  const ink = dark ? "#ffffff" : c.palette.ink, accent = dark ? "#ffffff" : c.palette.accent;
+  const ink = col.ink, accent = col.accent;
   // 2 gáy: chữ tên album · nghệ sĩ theo hướng chữ của gáy (lib/cdSpecs)
   const spineText = [c.album.title, c.album.artist].filter(Boolean).join(" · ") || "Tên album";
   for (const [x0, rot] of [[0, LEFT_SPINE_ROTATION], [BW - SP, RIGHT_SPINE_ROTATION]] as const) {
     x.save();
-    x.fillStyle = accent; x.globalAlpha = dark ? 0.25 : 0.12; x.fillRect(x0, 0, SP, BH); x.globalAlpha = 1;
+    x.fillStyle = accent; x.globalAlpha = 0.14; x.fillRect(x0, 0, SP, BH); x.globalAlpha = 1;
     x.translate(x0 + SP / 2, BH / 2); x.rotate(rad(rot));
     x.fillStyle = ink; x.textAlign = "center"; x.textBaseline = "middle";
     fitText(x, spineText, "700", c.titleFont, 2.6, BH - 10);
@@ -346,53 +357,64 @@ export function renderBack(style: BackId, c: Ctx, bgPhoto: Img | null, widthPx: 
     for (const gx of [SP, BW - SP]) { x.beginPath(); x.moveTo(gx, 0); x.lineTo(gx, BH); x.stroke(); }
     x.restore();
   }
-  // tracklist
+  // ---------- tracklist: tính vị trí trước (để biết khung) → dời / phóng theo o.list → vẽ ----------
   const list = c.songs.map((s, i) => ({ no: i + 1, t: s.title || `Bài ${i + 1}`, d: s.duration.trim() }));
   const area = { x: SP + 9, y: 12, w: BW - SP * 2 - 18, h: BH - 30 };
-  const drawRows = (rows: typeof list, X: number, Y: number, w: number, size: number, align: "center" | "left") => {
-    const lh = size * 1.55;
-    rows.forEach((r, i) => {
-      const y = Y + i * lh;
-      x.font = `400 ${size}px "${c.bodyFont}"`; x.fillStyle = ink; x.textBaseline = "top";
+  const title = c.album.title || "Tên album";
+  type Rows = { rows: typeof list; X: number; Y: number; w: number; size: number; align: "center" | "left" };
+  const sizeFor = (rows: number, h: number, max: number) => Math.max(1.9, Math.min(max, h / (rows * 1.55)));
+  let tl: { size: number; x: number; y: number; align: "left" | "center"; maxW: number };
+  const groups: Rows[] = [];
+  if (style === "corner") {
+    tl = { size: 4, x: area.x, y: area.y, align: "left", maxW: area.w / 2 };
+    const sz = sizeFor(list.length, BH * 0.55, 2.6);
+    groups.push({ rows: list, X: area.x, Y: BH - 14 - list.length * sz * 1.55, w: Math.min(62, area.w), size: sz, align: "left" });
+  } else if (style === "twocol") {
+    tl = { size: 5.5, x: BW / 2, y: area.y, align: "center", maxW: area.w };
+    const half = Math.ceil(list.length / 2), top = area.y + 11, h = area.h - 11;
+    const sz = sizeFor(half, h, 3.4), cw = (area.w - 8) / 2;
+    groups.push({ rows: list.slice(0, half), X: area.x, Y: top, w: cw, size: sz, align: "left" }, { rows: list.slice(half), X: area.x + cw + 8, Y: top, w: cw, size: sz, align: "left" });
+  } else {
+    tl = { size: 5.5, x: BW / 2, y: area.y, align: "center", maxW: area.w };
+    const top = area.y + 11, h = area.h - 11;
+    const sz = sizeFor(list.length, h, 3.6), w = Math.min(92, area.w);
+    groups.push({ rows: list, X: BW / 2 - w / 2, Y: top + Math.max(0, (h - list.length * sz * 1.55) / 2), w, size: sz, align: style === "classic" ? "center" : "left" });
+  }
+  const tSize = fitText(x, title, "700", c.titleFont, tl.size, tl.maxW), tW = x.measureText(title).width;
+  let bx0 = tl.align === "center" ? tl.x - tW / 2 : tl.x, by0 = tl.y, bx1 = bx0 + tW, by1 = tl.y + tSize * 1.2;
+  for (const g of groups) { bx0 = Math.min(bx0, g.X); bx1 = Math.max(bx1, g.X + g.w); by0 = Math.min(by0, g.Y); by1 = Math.max(by1, g.Y + g.rows.length * g.size * 1.55); }
+  const L = o.list ?? DEFAULT_BACK_LIST, cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2, sc = Math.max(0.3, L.scale);
+  const box = { x: cx + L.dx - ((bx1 - bx0) * sc) / 2 - 1.5, y: cy + L.dy - ((by1 - by0) * sc) / 2 - 1.5, w: (bx1 - bx0) * sc + 3, h: (by1 - by0) * sc + 3 };
+  if (o.out) o.out.box = box;
+  const drawRows = (g: Rows) => {
+    const lh = g.size * 1.55;
+    g.rows.forEach((r, i) => {
+      const y = g.Y + i * lh;
+      x.font = `400 ${g.size}px "${c.bodyFont}"`; x.fillStyle = ink; x.textBaseline = "top";
       const label = `${r.no}. ${r.t}`;
-      if (align === "center" && !r.d) { x.textAlign = "center"; x.fillText(label, X + w / 2, y); return; }
+      if (g.align === "center" && !r.d) { x.textAlign = "center"; x.fillText(label, g.X + g.w / 2, y); return; }
       x.textAlign = "left";
       let lw = x.measureText(label).width;
       const dw = r.d ? x.measureText(r.d).width : 0;
       let shown = label;
-      while (lw > w - dw - 4 && shown.length > 3) { shown = shown.slice(0, -2) + "…"; lw = x.measureText(shown).width; }
-      x.fillText(shown, X, y);
+      while (lw > g.w - dw - 4 && shown.length > 3) { shown = shown.slice(0, -2) + "…"; lw = x.measureText(shown).width; }
+      x.fillText(shown, g.X, y);
       if (r.d) {
-        x.textAlign = "right"; x.fillText(r.d, X + w, y);
+        x.textAlign = "right"; x.fillText(r.d, g.X + g.w, y);
         x.globalAlpha = 0.45; x.setLineDash([0.4, 0.9]); x.strokeStyle = ink; x.lineWidth = 0.25;
-        x.beginPath(); x.moveTo(X + lw + 1.2, y + size * 0.8); x.lineTo(X + w - dw - 1.2, y + size * 0.8); x.stroke();
+        x.beginPath(); x.moveTo(g.X + lw + 1.2, y + g.size * 0.8); x.lineTo(g.X + g.w - dw - 1.2, y + g.size * 0.8); x.stroke();
         x.setLineDash([]); x.globalAlpha = 1;
       }
     });
   };
-  const sizeFor = (rows: number, h: number, max: number) => Math.max(1.9, Math.min(max, h / (rows * 1.55)));
-  x.textBaseline = "top";
-  if (style === "corner") {
-    x.fillStyle = accent; x.textAlign = "left";
-    fitText(x, c.album.title || "Tên album", "700", c.titleFont, 4, area.w / 2);
-    x.fillText(c.album.title || "Tên album", area.x, area.y);
-    const sz = sizeFor(list.length, BH * 0.55, 2.6);
-    drawRows(list, area.x, BH - 14 - list.length * sz * 1.55, Math.min(62, area.w), sz, "left");
-  } else if (style === "twocol") {
-    x.fillStyle = accent; x.textAlign = "center";
-    fitText(x, c.album.title || "Tên album", "700", c.titleFont, 5.5, area.w);
-    x.fillText(c.album.title || "Tên album", BW / 2, area.y);
-    const half = Math.ceil(list.length / 2), top = area.y + 11, h = area.h - 11;
-    const sz = sizeFor(half, h, 3.4), cw = (area.w - 8) / 2;
-    drawRows(list.slice(0, half), area.x, top, cw, sz, "left");
-    drawRows(list.slice(half), area.x + cw + 8, top, cw, sz, "left");
-  } else {
-    x.fillStyle = accent; x.textAlign = "center";
-    fitText(x, c.album.title || "Tên album", "700", c.titleFont, 5.5, area.w);
-    x.fillText(c.album.title || "Tên album", BW / 2, area.y);
-    const top = area.y + 11, h = area.h - 11;
-    const sz = sizeFor(list.length, h, 3.6), w = Math.min(92, area.w);
-    drawRows(list, BW / 2 - w / 2, top + Math.max(0, (h - list.length * sz * 1.55) / 2), w, sz, style === "classic" ? "center" : "left");
+  x.save();
+  x.translate(cx + L.dx, cy + L.dy); x.scale(sc, sc); x.translate(-cx, -cy);
+  x.fillStyle = accent; x.textAlign = tl.align; x.textBaseline = "top";
+  x.font = `700 ${tSize}px "${c.titleFont}"`; x.fillText(title, tl.x, tl.y);
+  groups.forEach(drawRows);
+  x.restore();
+  if (c.mode !== "print" && o.showBox) {
+    x.save(); x.setLineDash([1, 0.8]); x.lineWidth = 0.3; x.strokeStyle = "rgba(255,95,162,0.9)"; x.strokeRect(box.x, box.y, box.w, box.h); x.restore();
   }
   return cv;
 }

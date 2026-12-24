@@ -12,20 +12,26 @@ export function contentBox(no: number) {
   const left = no % 2 === 1 ? GUTTER_MM : SAFE_MM;
   return { x: left, y: SAFE_MM, w: P - SAFE_MM - GUTTER_MM, h: P - SAFE_MM * 2 };
 }
-// nhóm bài vào trang lyrics: bài dài 1 trang, bài ngắn đi cặp đôi theo thứ tự
-export function groupSongs(songs: Song[], longLines: LongRule) {
-  const out: number[][] = [];
+// nhóm bài vào trang lyrics: bài dài 1 trang, bài ngắn đi cặp đôi theo thứ tự.
+// Khách chèn ảnh sau 1 bài: "half" → bài đó 1 mình nửa trên, ảnh nửa dưới (bài dài → thành ảnh cả trang) · "full" → 1 trang ảnh ngay sau.
+export type Group = { songs: number[]; photo?: "half" | "full" };
+export function groupSongs(songs: Song[], longLines: LongRule): Group[] {
+  const out: Group[] = [];
   let pend: number | null = null;
+  const flush = () => { if (pend !== null) { out.push({ songs: [pend] }); pend = null; } };
   songs.forEach((s, i) => {
-    if (isLong(s, longLines, i)) { if (pend !== null) { out.push([pend]); pend = null; } out.push([i]); }
-    else if (pend === null) pend = i; else { out.push([pend, i]); pend = null; }
+    const pa = s.photoAfter;
+    if (isLong(s, longLines, i)) { flush(); out.push({ songs: [i] }); if (pa) out.push({ songs: [], photo: "full" }); return; }
+    if (pa === "half") { flush(); out.push({ songs: [i], photo: "half" }); return; }
+    if (pa === "full") { if (pend !== null) { out.push({ songs: [pend, i] }); pend = null; } else out.push({ songs: [i] }); out.push({ songs: [], photo: "full" }); return; }
+    if (pend === null) pend = i; else { out.push({ songs: [pend, i] }); pend = null; }
   });
-  if (pend !== null) out.push([pend]);
+  flush();
   return out;
 }
 
 /** Thông tin luồng chữ "Nối đuôi": tổng số cột + cột kết thúc của từng bài */
-export type FlowInfo = { cols: number; endCol: number[] };
+export type FlowInfo = { cols: number; endCol: number[]; photoCols?: number[] }; // photoCols: cột dành cho ảnh khách chèn sau bài
 
 export function buildBooklet(layout: LayoutId, n: number, songs: Song[], album: Album, seed: number, longLines: LongRule, flow?: FlowInfo | null) {
   void album;
@@ -63,8 +69,10 @@ export function buildBooklet(layout: LayoutId, n: number, songs: Song[], album: 
   void lyricMid;
 
   let g = 0;
-  const lyricPage = (no: number, grp: number[]): Block[] => {
-    const b = contentBox(no);
+  const lyricPage = (no: number, gr: Group): Block[] => {
+    const b = contentBox(no), grp = gr.songs;
+    if (gr.photo === "full") return [{ k: "photo", slot: next(), x: 0, y: 0, w: P, h: P }]; // ảnh khách chèn: cả trang
+    if (gr.photo === "half") return [{ k: "lyrics", songs: grp, x: b.x, y: b.y, w: b.w, h: b.h / 2 - 2 }, { k: "photo", slot: next(), x: 0, y: P / 2, w: P, h: P / 2 }];
     const one = grp.length === 1 && !isLong(songs[grp[0]], longLines, grp[0]);
     if (!one) return [{ k: "lyrics", songs: grp, ...b }];
     const flip = r() < 0.5;
@@ -99,7 +107,7 @@ export function buildBooklet(layout: LayoutId, n: number, songs: Song[], album: 
   // trang cuối
   if (!endFree && g < groups.length) pages.push({ no: n, blocks: lyricPage(n, groups[g++]) });
   else pages.push({ no: n, blocks: layout === "minimal" ? [{ k: "photo", slot: next(), x: 18, y: 18, w: 84, h: 84 }] : [{ k: "photo", slot: next(), x: 0, y: 0, w: P, h: P }] });
-  return { pages, photoCount: slot, shownSongs: groups.slice(0, g).flat().length };
+  return { pages, photoCount: slot, shownSongs: groups.slice(0, g).flatMap((x) => x.songs).length };
 }
 
 function photoPageOf(layout: LayoutId, no: number, next: () => number, r: () => number): Block[] {
@@ -130,10 +138,12 @@ function buildFlow(layout: LayoutId, n: number, seed: number, flow: FlowInfo) {
   tokens.forEach((t, i) => {
     const no = i + 2;
     if (t === "L") {
-      const b = contentBox(no), from = col, to = Math.min(col + 3, flow.cols);
+      const b = contentBox(no), from = col, pc = new Set(flow.photoCols ?? []);
       col += 3;
-      const blocks: Block[] = [{ k: "flow", from, to, ...b }];
+      let to = from; while (to < from + 3 && to < flow.cols && !pc.has(to)) to++; // cột chữ đầu trang; phần còn lại = ảnh
       const used = to - from;
+      if (used === 0) { pages.push({ no, blocks: [{ k: "photo", slot: next(), x: 0, y: 0, w: P, h: P }] }); return; } // cả trang là ảnh khách chèn
+      const blocks: Block[] = [{ k: "flow", from, to, ...b }];
       if (used < 3) { const cw = (b.w - 8) / 3, x0 = b.x + used * (cw + 4); blocks.push({ k: "photo", slot: next(), x: x0, y: b.y, w: b.x + b.w - x0, h: b.h }); } // cột trống cuối luồng chữ
       pages.push({ no, blocks });
     } else if (t === "S1") { spreadSlot = next(); pages.push({ no, blocks: [{ k: "photo", slot: spreadSlot, x: 0, y: 0, w: P * 2, h: P }] }); }
