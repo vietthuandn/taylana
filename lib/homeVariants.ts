@@ -9,6 +9,7 @@ import HomeV5 from "@/components/home/variants/v5-dashboard";
 import HomeV6 from "@/components/home/variants/v6-y2k";
 
 import HomeV7 from "@/components/home/variants/v7-cute-3d";
+import HomeV8 from "@/components/home/variants/v8-phang";
 import { CUTE_HOME_VARIANT } from "@/components/cute3d/CutePage";
 
 export type HomeVariantMeta = { id: string; name: string; description: string; createdAt: string };
@@ -23,6 +24,7 @@ export const homeVariants: HomeVariant[] = [
   { id: "v5-dashboard", name: "Mẫu 5 · Bảng Điều Khiển", description: "Trang chủ dạng dashboard: thanh bên, thẻ chào, quy trình, lối tắt và mọi trang của web chia theo nhóm (Đặt hàng · Thiết kế · Gửi file · Khám phá) + 6 ô nổi bật.", createdAt: "2026-11-18", component: HomeV5 },
   { id: "v6-y2k", name: "Mẫu 6 · Y2K", description: "Phong cách Y2K: nền ánh hologram + lưới, chữ chrome, sao lấp lánh, dải chữ chạy, các mục là nút kẹo bóng (không icon). Khi dùng mẫu này, header + các trang xem (Liên hệ, Gallery, Về chúng tôi, Đơn hàng của tôi) cũng đổi sang Y2K.", createdAt: "2026-12-06", component: HomeV6 },
   { id: CUTE_HOME_VARIANT, name: "Mẫu 7 · Kẹo 3D", description: "Menu trang chủ, Thiết kế và Liên hệ với minh họa 3D pastel.", createdAt: "2026-12-10", component: HomeV7 },
+  { id: "v8-phang", name: "Mẫu 8 · Phẳng", description: "Cơ bản nhất: màu phẳng, icon phẳng, không bóng đổ, không gradient, không hiệu ứng. Khi dùng mẫu này, header + trang Thiết kế, Liên hệ và các trang khách cũng đổi sang kiểu phẳng.", createdAt: "2026-12-24", component: HomeV8 },
 ];
 
 export const findHomeVariant = (id?: string | null) => homeVariants.find((v) => v.id === id);

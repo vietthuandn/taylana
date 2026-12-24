@@ -9,7 +9,7 @@ export async function ThemeShell({ className, children }: { className: string; c
   const css = themeCss(t);
   // mẫu trang chủ Y2K đang dùng → header + các trang xem cũng theo Y2K (globals.css: [data-skin="y2k"])
   return (
-    <div className={className} style={pageBgStyle(t)} data-skin={variant === "v6-y2k" ? "y2k" : undefined}>
+    <div className={className} style={pageBgStyle(t)} data-skin={variant === "v6-y2k" ? "y2k" : variant === "v8-phang" ? "flat" : undefined}>
       {css && <style dangerouslySetInnerHTML={{ __html: css }} />}
       <ThemeProvider value={t}>{children}</ThemeProvider>
     </div>

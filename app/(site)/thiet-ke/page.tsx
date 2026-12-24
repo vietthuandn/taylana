@@ -4,6 +4,7 @@ import { ToolGrid } from "@/components/site/ToolGrid";
 import { TileGrid } from "@/components/site/TileGrid";
 import { getActiveHomeVariant, getDesignPage } from "@/lib/homeData";
 import { Y2KPage } from "@/components/y2k/Y2KTiles";
+import { FlatPage } from "@/components/flat/FlatTiles";
 import { getCanvaData } from "@/lib/canvaLoad";
 import { CanvaModal } from "./CanvaModal";
 
@@ -25,6 +26,7 @@ export default async function DesignToolsPage() {
   return (
     <>
       {variant === CUTE_HOME_VARIANT ? <CutePage label="Thiết Kế" items={items} />
+        : variant === "v8-phang" ? <FlatPage title="Thiết kế" items={items} showDesc /> // skin Phẳng (trang chủ Mẫu 8)
         : variant === "v6-y2k" ? <Y2KPage title="Thiết Kế" items={items} showDesc win="design.exe" /> // skin Y2K (trang chủ Mẫu 6)
         : page.theme === "1"
         ? <div className="mx-auto flex w-full max-w-6xl flex-col px-4 py-4 md:py-6"><section className="flex justify-center pt-2 md:pt-4"><TileGrid items={items} /></section></div>

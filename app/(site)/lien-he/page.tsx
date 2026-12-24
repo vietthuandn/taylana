@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { TileGrid } from "@/components/site/TileGrid";
 import { getActiveHomeVariant, getContactItems } from "@/lib/homeData";
 import { Y2KPage } from "@/components/y2k/Y2KTiles";
+import { FlatPage } from "@/components/flat/FlatTiles";
 
 export const metadata = { title: "Liên hệ" };
 export const revalidate = 60;
@@ -11,6 +12,7 @@ export const revalidate = 60;
 export default async function ContactPage() {
   const [items, variant] = await Promise.all([getContactItems(), getActiveHomeVariant().catch(() => "")]);
   if (variant === CUTE_HOME_VARIANT) return <CutePage label="Liên hệ" items={items} />;
+  if (variant === "v8-phang") return <FlatPage title="Liên hệ" items={items} showDesc />; // skin Phẳng (trang chủ Mẫu 8)
   if (variant === "v6-y2k") return <Y2KPage title="Liên Hệ" items={items} showDesc win="contact.exe" />; // skin Y2K (trang chủ Mẫu 6)
   return (
     <>
