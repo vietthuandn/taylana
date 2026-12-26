@@ -8,9 +8,8 @@ Chạy **hoàn toàn trên máy**: dữ liệu (phiên in, đơn, gói CD, quy t
    - Tên: `NEXT_PUBLIC_GOOGLE_API_KEY` — giá trị: khoá Google API đang dùng cho web (để tải ảnh Drive).
    - Nếu khoá có giới hạn "HTTP referrers", thêm `http://127.0.0.1:39017/*`.
 2. GitHub → **Actions → App Windows Taylana → Run workflow**. Chờ ~10 phút.
-3. Mở lần chạy vừa xong → mục **Artifacts → Taylana-Windows** → tải về, giải nén:
-   - `Taylana-Setup-1.0.1.exe`: bản cài (có icon Desktop / Start Menu)
-   - `Taylana-Portable-1.0.1.exe`: bấm đúp là chạy, không cần cài
+3. Mở lần chạy vừa xong → mục **Artifacts → Taylana-Windows** → tải về, giải nén → `Taylana-Portable-<phiên bản>.exe`
+   (chỉ có bản portable: bấm đúp là chạy, không cần cài).
 4. Lần đầu mở, Windows có thể cảnh báo (app chưa ký tên): **More info → Run anyway**.
 
 ## Lần đầu dùng
