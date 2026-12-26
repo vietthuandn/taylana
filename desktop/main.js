@@ -26,16 +26,23 @@ function alive() {
     r.on("timeout", () => { r.destroy(); res(false); });
   });
 }
+// nhật ký bộ chạy nền: %APPDATA%/Taylana/server.log (gửi file này khi báo lỗi)
+const logFile = () => path.join(app.getPath("userData"), "server.log");
+const tail = () => { try { return fs.readFileSync(logFile(), "utf8").split(/\r?\n/).filter(Boolean).slice(-8).join("\n"); } catch { return ""; } };
 async function startServer() {
   if (await alive()) return;
+  fs.mkdirSync(app.getPath("userData"), { recursive: true });
+  const log = fs.openSync(logFile(), "w");
+  let exited = null;
   server = spawn(process.execPath, [path.join(serverDir(), "server.js")], {
     cwd: serverDir(),
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", PORT: String(PORT), HOSTNAME: HOST, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1" },
-    stdio: "ignore", windowsHide: true,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", NODE_PATH: path.join(serverDir(), "deps"), PORT: String(PORT), HOSTNAME: HOST, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1" },
+    stdio: ["ignore", log, log], windowsHide: true,
   });
-  server.on("exit", (code) => { server = null; if (code && win) dialog.showErrorBox("Taylana", `Bộ chạy nền dừng (mã ${code}). Mở lại app.`); });
-  for (let i = 0; i < 120; i++) { if (await alive()) return; await new Promise((r) => setTimeout(r, 500)); }
-  throw new Error("Không khởi động được Taylana sau 60 giây.");
+  server.on("error", (e) => { exited = String(e.message || e); });
+  server.on("exit", (code) => { server = null; exited = exited || `mã ${code}`; if (code && win) dialog.showErrorBox("Taylana", `Bộ chạy nền dừng (${exited}).\n\n${tail()}`); });
+  for (let i = 0; i < 120 && !exited; i++) { if (await alive()) return; await new Promise((r) => setTimeout(r, 500)); }
+  throw new Error(`Không khởi động được Taylana${exited ? ` (${exited})` : " sau 60 giây"}.\n\n${tail()}\n\nNhật ký: ${logFile()}`);
 }
 
 function createWindow() {
