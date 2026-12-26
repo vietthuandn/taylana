@@ -1,0 +1,28 @@
+# Đóng gói app Windows "Taylana" (Bàn in chạy hoàn toàn trên máy). Chạy tay: GitHub → Actions → "App Windows Taylana" → Run workflow.
+# App KHÔNG dùng Supabase / Vercel. Chỉ cần khoá Google API (NEXT_PUBLIC_GOOGLE_API_KEY) để tải ảnh từ link Drive.
+name: App Windows Taylana
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      DESKTOP_BUILD: "1"
+      NEXT_PUBLIC_DESKTOP: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_GOOGLE_API_KEY: ${{ secrets.NEXT_PUBLIC_GOOGLE_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: node desktop/prepare.mjs
+      - run: npm install --no-audit --no-fund
+        working-directory: desktop
+      - run: npm run dist
+        working-directory: desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Taylana-Windows
+          path: desktop/dist/*.exe

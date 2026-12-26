@@ -2,7 +2,8 @@
 /* Bàn in → Cài đặt: "Quy tắc quy đổi" (cụm chữ trong tên sản phẩm / phân loại → gói CD · món in lẻ · Không cần in)
    và "Món in lẻ" (tên, khổ cm, các mặt, bo góc, nhóm in). */
 import { useState } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { Download, Plus, Trash2, X } from "lucide-react";
+import { DESKTOP } from "@/lib/printShop/desktop";
 import { deleteAddon, deleteRule, insertRule, patchRule, upsertAddon } from "@/lib/printShop/db";
 import { addonOfRule, packOfRule } from "@/lib/printShop/rules";
 import type { Addon, Pack, Rule } from "@/lib/printShop/types";
@@ -27,7 +28,9 @@ export function SettingsModal({ packs, rules, addons, onRules, onAddons, onClose
         <div className="flex items-center gap-2 border-b border-[#efeff1] px-5 py-3">
           <p className="text-[16px] font-semibold">Cài đặt Bàn in</p>
           <div className="ml-3 min-w-0 flex-1 sm:flex-none"><ResponsiveTabs size="sm" value={tab} onChange={setTab} tabs={[{ id: "rules", label: "Quy tắc quy đổi" }, { id: "addons", label: "Món in lẻ" }] as const} /></div>
-          <button type="button" onClick={onClose} className="ml-auto grid h-8 w-8 place-items-center rounded-[6px] text-[#71717a] hover:bg-[#f4f4f5]" aria-label="Đóng"><X size={16} /></button>
+          {!DESKTOP && <button type="button" title="Tải file cài đặt (gói CD, quy tắc, món in lẻ) để nhập vào app Windows Taylana" className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-[#e5e5e7] px-2.5 text-[12px] font-medium text-[#52525b] hover:border-[#ff5fa2] hover:text-[#ff5fa2]"
+            onClick={() => { const b = new Blob([JSON.stringify({ app: "taylana", kind: "settings", at: new Date().toISOString(), packs, rules, addons }, null, 1)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "taylana-cai-dat.json"; a.click(); }}><Download size={13} /> Xuất cho app Windows</button>}
+          <button type="button" onClick={onClose} className={cx(DESKTOP && "ml-auto", "grid h-8 w-8 place-items-center rounded-[6px] text-[#71717a] hover:bg-[#f4f4f5]")} aria-label="Đóng"><X size={16} /></button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-5">
           {tab === "rules" ? (

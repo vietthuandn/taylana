@@ -15,6 +15,7 @@ import { BACK_FOLD, BACK_SPINE, BACK_W } from "@/lib/scrapbook/surface";
 import { delFile, fileKey, getFile, moveOrderFiles, putFile } from "@/lib/printShop/files";
 import { IMG_RE, dims, foldersFromDrop, similar, thumbUrl, type Folder } from "@/lib/printShop/img";
 import { MockupModal } from "./MockupModal";
+import { BAN_IN, batchHref } from "@/lib/printShop/desktop";
 import { assign, matchSlot } from "@/lib/printShop/match";
 import { resolve } from "@/lib/printShop/rules";
 import { copiesOf, noMusic, packsOf, slotsOf, type Adj, type Addon, type Batch, type Item, type Order, type Pack, type Rule, type Slot } from "@/lib/printShop/types";
@@ -251,7 +252,7 @@ export function Workspace({ batchId, packs }: { batchId: string; packs: Pack[] }
     <div className="mx-auto w-full max-w-[1500px] px-4 pb-28 pt-5 md:px-6"
       onDragOver={(e) => { if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); } }}>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Link href="/admin/ban-in" className="inline-flex items-center gap-1 text-[13px] text-[#52525b] hover:text-[#ff5fa2]"><ArrowLeft size={15} /> Phiên in</Link>
+        <Link href={BAN_IN} className="inline-flex items-center gap-1 text-[13px] text-[#52525b] hover:text-[#ff5fa2]"><ArrowLeft size={15} /> Phiên in</Link>
         <h1 className="text-[20px] font-semibold">{batch?.name ?? "…"}</h1>
         {batch && (batch.status === "done" ? <Badge tone="green">Đã xong</Badge> : <Badge tone="amber">Đang làm</Badge>)}
         <span className="flex-1" />
@@ -294,7 +295,7 @@ export function Workspace({ batchId, packs }: { batchId: string; packs: Pack[] }
         setOrders((c) => c.filter((x) => !sel.has(x.id)));
         setItems((c) => c.filter((x) => !sel.has(x.order_id)));
         setSel(new Set()); setMoving(false);
-        toast(`Đã chuyển ${ids.length} đơn${n ? ` (${n} ảnh)` : ""} sang “${name}”`, "ok", { label: "Mở phiên đó", href: `/admin/ban-in/${to}` });
+        toast(`Đã chuyển ${ids.length} đơn${n ? ` (${n} ảnh)` : ""} sang “${name}”`, "ok", { label: "Mở phiên đó", href: batchHref(to) });
       }} />}
       <PrintBar batch={batch} orders={orders} selected={sels} packs={packs} addons={addons} items={items} stat={stat} slotsFor={slotsFor}
         onBatch={setBatch} onOrders={(ids, v) => setOrders((c) => c.map((o) => (ids.includes(o.id) ? { ...o, ...v } : o)))} />

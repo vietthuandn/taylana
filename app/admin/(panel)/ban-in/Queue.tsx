@@ -14,6 +14,8 @@ import type { Addon, Batch, Item, Order, Pack, Slot } from "@/lib/printShop/type
 import { promptDialog } from "@/components/ui/dialog";
 import { Button, toast } from "@/components/admin/ui";
 import { cx } from "@/components/admin/styles";
+import { DESKTOP } from "@/lib/printShop/desktop";
+import { PrintDialog } from "./PrintDialog";
 
 export function Queue({ batch, orders, packs, addons, items, slotsFor, onBatch, onOrders, onClose }: {
   batch: Batch; orders: Order[]; packs: Pack[]; addons: Addon[]; items: Item[]; slotsFor: (o: Order) => Slot[]; onBatch: (b: Batch) => void; onOrders: (ids: string[], v: Partial<Order>) => void; onClose: () => void;
@@ -23,6 +25,7 @@ export function Queue({ batch, orders, packs, addons, items, slotsFor, onBatch, 
   const [showPr, setShowPr] = useState(false);
   const [busy, setBusy] = useState("");
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const [printing, setPrinting] = useState<{ st: Step; only?: number } | null>(null); // app Windows: bảng in
   const list = useMemo(() => run.orderIds.map((id) => orders.find((o) => o.id === id)).filter(Boolean) as Order[], [run.orderIds, orders]);
   const sections = useMemo(() => plan(list, slotsFor, run.mode, run.merge, pr, (o, s) => items.some((i) => i.order_id === o.id && i.slot === s)), [list, slotsFor, run.mode, run.merge, pr, items]);
   const steps = sections.flatMap((s) => s.steps);
@@ -68,6 +71,9 @@ export function Queue({ batch, orders, packs, addons, items, slotsFor, onBatch, 
         <Button size="sm" variant="secondary" icon={<Settings2 size={14} />} onClick={() => setShowPr((v) => !v)}>Hồ sơ in</Button>
         <button type="button" onClick={onClose} className="grid h-9 w-9 place-items-center rounded-[8px] hover:bg-[#f4f4f5]" aria-label="Đóng"><X size={18} /></button>
       </div>
+      {printing && <PrintDialog title={printing.only ? `${printing.st.title} · tờ ${printing.only}` : printing.st.title} pr={pr} src={src} fileName={fileName(printing.st)}
+        sheets={printing.only ? [printing.st.sheets[printing.only - 1]].filter(Boolean) : printing.st.sheets}
+        onPrinted={() => { const p = printing; setPrinting(null); if (!p.only) mark(p.st, true); }} onClose={() => setPrinting(null)} />}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[1200px] space-y-5 p-5">
           {showPr && (
@@ -84,9 +90,11 @@ export function Queue({ batch, orders, packs, addons, items, slotsFor, onBatch, 
               <label className="flex items-center gap-2"><input type="checkbox" checked={pr.feedFaceUp} onChange={(e) => P("feedFaceUp", e.target.checked)} className="accent-[#ff5fa2]" /> Khay: mặt sẽ in hướng lên</label>
             </div>
           )}
-          <div className="rounded-[12px] border border-[#fde68a] bg-[#fffbeb] p-3 text-[13px] text-[#92400e]">
+          {DESKTOP ? <div className="rounded-[12px] border border-[#ff5fa2]/40 bg-[#fff0f6] p-3 text-[13px] text-[#9d174d]">
+            <b>In trong app:</b> bấm “In bước này” → xem trước từng tờ, vùng in, chọn máy in. App tự đặt đúng khổ giấy, tỉ lệ 100%, không lề. Mặt sau in sau khi lật xấp giấy theo hướng dẫn.
+          </div> : <div className="rounded-[12px] border border-[#fde68a] bg-[#fffbeb] p-3 text-[13px] text-[#92400e]">
             <b>Cài đặt máy in mỗi lần in:</b> chọn đúng khổ giấy ghi ở từng bước (A4 / A5 / A6 / 12 × 12 cm) · Tỉ lệ <b>100% / Actual size / Kích thước thực</b> — KHÔNG chọn “Fit to page”, “Vừa trang”, “Fit to printable area” (máy sẽ thu nhỏ ~97%: tờ booklet 24 × 12 ra 23,3 × 11,6 cm) · In <b>1 mặt</b> · Chất lượng cao · đúng loại giấy. Mặt sau in sau khi lật xấp giấy theo hướng dẫn.
-          </div>
+          </div>}
           {sections.map((sec) => (
             <section key={sec.title}>
               <h3 className="mb-2 text-[15px] font-semibold">{sec.title}</h3>
@@ -114,11 +122,12 @@ export function Queue({ batch, orders, packs, addons, items, slotsFor, onBatch, 
                             {thumbs[st.key] ? <img src={thumbs[st.key]} alt="" className="h-full w-full object-contain drop-shadow" /> : <span className="text-[12px] text-[#a1a1aa]">Đang dựng…</span>}
                           </div>
                           <div className="mt-auto flex flex-wrap gap-1.5">
-                            <Button size="sm" icon={<Printer size={14} />} loading={busy.startsWith(st.key)} onClick={async () => { const b = await pdf(st); if (b) { openPdf(b); await mark(st, true); } }}>{prog ? `Đang tạo ${prog}` : "In bước này"}</Button>
+                            <Button size="sm" icon={<Printer size={14} />} loading={busy.startsWith(st.key)} onClick={async () => { if (DESKTOP) return setPrinting({ st }); const b = await pdf(st); if (b) { openPdf(b); await mark(st, true); } }}>{prog ? `Đang tạo ${prog}` : "In bước này"}</Button>
                             <Button size="sm" variant="secondary" icon={<Download size={14} />} onClick={async () => { const b = await pdf(st); if (b) downloadPdf(b, fileName(st)); }}>Tải PDF</Button>
                             <Button size="sm" variant="secondary" onClick={async () => {
                               const v = await promptDialog({ title: "In lại 1 tờ", label: `Tờ số (1–${st.sheets.length})`, defaultValue: "1", confirmText: "In tờ này" });
                               const n = Number(v); if (!n || n < 1 || n > st.sheets.length) return;
+                              if (DESKTOP) return setPrinting({ st, only: n });
                               const b = await pdf(st, n); if (b) openPdf(b);
                             }}>In lại 1 tờ</Button>
                           </div>

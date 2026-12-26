@@ -13,6 +13,8 @@ const isLocal = supabase?.hostname === "localhost" || supabase?.hostname === "12
 const r2 = (() => { try { return new URL(process.env.NEXT_PUBLIC_R2_PUBLIC_URL ?? ""); } catch { return null; } })();
 
 const nextConfig: NextConfig = {
+  // bản Windows (desktop/): gói server Next chạy ngay trên máy, không cần Vercel
+  ...(process.env.DESKTOP_BUILD ? { output: "standalone" as const } : {}),
   // Đường dẫn cũ → trang mới (giữ nguyên tham số, ví dụ ?don=<mã>, ?ma=<mã>, ?design=<id>)
   async redirects() {
     return [

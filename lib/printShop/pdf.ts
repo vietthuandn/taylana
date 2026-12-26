@@ -129,6 +129,45 @@ export async function buildPdf(sheets: Sheet[], pr: Profile, src: ImgSrc, o: { a
   o.onProgress?.(sheets.length, sheets.length);
   return doc.save();
 }
+/** dựng nguyên 1 tờ thành ảnh đúng khổ giấy (dpi) — giống hệt trang PDF: ảnh + vạch cắt + vạch gấp + chữ ghi chú.
+   App Windows in thẳng ảnh này ra máy in (không lề, 100%). */
+export async function renderSheet(s: Sheet, pr: Profile, src: ImgSrc, dpi = 300) {
+  const k = dpi / 25.4, c = document.createElement("canvas");
+  c.width = Math.round(s.pw * k); c.height = Math.round(s.ph * k);
+  const x = c.getContext("2d")!; x.fillStyle = "#ffffff"; x.fillRect(0, 0, c.width, c.height);
+  for (const pl of s.places) {
+    const disc = pl.piece.group === "disc";
+    for (const bx of boxes(pl, pr.bleed, pr.innerGrow)) {
+      const img = await src(pl.piece.order.id, bx.slot);
+      if (!img) continue;
+      const p = await paint(img, `${pl.piece.order.id}/${bx.slot}`, bx.w, bx.h, pl.rot180 ? 180 : 0, disc, dpi / DPI);
+      x.drawImage(p, bx.x * k, bx.y * k, bx.w * k, bx.h * k);
+    }
+    if (disc) continue;
+    const { x: px, y: py } = pl, w = pl.piece.w, h = pl.piece.h, b = pr.bleed;
+    if (pr.marks && pl.side === 0 && pl.piece.marks !== false) {
+      const L = 5, g = 1;
+      x.strokeStyle = "#000"; x.lineWidth = Math.max(1, 0.09 * k);
+      const line = (x1: number, y1: number, x2: number, y2: number) => { x.beginPath(); x.moveTo(x1 * k, y1 * k); x.lineTo(x2 * k, y2 * k); x.stroke(); };
+      for (const [cx, sx] of [[px, -1], [px + w, 1]] as const) for (const [cy, sy] of [[py, -1], [py + h, 1]] as const) { line(cx + sx * g, cy, cx + sx * (g + L), cy); line(cx, cy + sy * g, cx, cy + sy * (g + L)); }
+      if (pl.piece.group === "back" && Math.abs(w - 150) < 0.5) for (const fx of [px + BACK_SPINE_MM, px + w - BACK_SPINE_MM]) { line(fx, py - g, fx, py - g - L); line(fx, py + h + g, fx, py + h + g + L); }
+    }
+    const cm = (v: number) => String(+(v / 10).toFixed(2)).replace(".", ",");
+    const t = labelCanvas(`#${pl.piece.order.seq} ${pl.piece.order.username || pl.piece.order.order_code} · ${pl.piece.label}${pl.side ? " · mặt sau" : ""} · ${cm(w)} × ${cm(h)} cm`);
+    const th = 2.2, tw = (t.width / t.height) * th;
+    let ly = py + h + b + 7;
+    if (ly + th > s.ph - 1) ly = Math.max(0.5, py - b - 7 - th);
+    const lx = Math.min(Math.max(0.5, px), s.pw - tw - 0.5);
+    x.drawImage(t, lx * k, ly * k, tw * k, th * k);
+  }
+  return c;
+}
+/** khung bao nội dung trên tờ (mm) — để báo vùng in: nội dung gần mép giấy hơn lề máy in thì có thể bị cắt */
+export function contentBox(s: Sheet, pr: Profile) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const pl of s.places) for (const b of boxes(pl, pr.bleed, pr.innerGrow)) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
+  return Number.isFinite(x0) ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
 /** ảnh thu nhỏ 1 tờ (xem trước trong hàng đợi) */
 export async function previewSheet(s: Sheet, pr: Profile, src: ImgSrc, wPx = 220) {
   const k = wPx / s.pw, c = document.createElement("canvas"); c.width = wPx; c.height = Math.round(s.ph * k);
