@@ -1,7 +1,7 @@
 {
   "name": "taylana",
   "productName": "Taylana",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Taylana — Bàn in chạy trên máy (Windows)",
   "author": "Taylana",
   "main": "main.js",
@@ -43,6 +43,7 @@
       ],
       "icon": "icon.png",
       "artifactName": "Taylana-${version}-win.zip"
-    }
+    },
+    "compression": "maximum"
   }
 }
