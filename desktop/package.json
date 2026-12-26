@@ -1,14 +1,14 @@
 {
   "name": "taylana",
   "productName": "Taylana",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Taylana — Bàn in chạy trên máy (Windows)",
   "author": "Taylana",
   "main": "main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win portable --publish never"
+    "dist": "electron-builder --win zip --publish never"
   },
   "devDependencies": {
     "electron": "^39.0.0",
@@ -39,12 +39,10 @@
     ],
     "win": {
       "target": [
-        "portable"
+        "zip"
       ],
-      "icon": "icon.png"
-    },
-    "portable": {
-      "artifactName": "Taylana-Portable-${version}.exe"
+      "icon": "icon.png",
+      "artifactName": "Taylana-${version}-win.zip"
     }
   }
 }

@@ -12,6 +12,8 @@ const path = require("path");
 const http = require("http");
 
 app.setName("Taylana");
+// tắt tăng tốc phần cứng: tránh lỗi cửa sổ đen trên một số máy / card đồ hoạ (Bàn in chỉ vẽ canvas 2D, không cần GPU)
+app.disableHardwareAcceleration();
 const PORT = 39017;
 const HOST = "127.0.0.1";
 const ORIGIN = `http://${HOST}:${PORT}`;
@@ -45,13 +47,32 @@ async function startServer() {
   throw new Error(`Không khởi động được Taylana${exited ? ` (${exited})` : " sau 60 giây"}.\n\n${tail()}\n\nNhật ký: ${logFile()}`);
 }
 
+// màn hình chờ / báo lỗi (hiện ngay khi mở app, không phải chờ server)
+const screen = (title, body, retry) => "data:text/html;charset=utf-8," + encodeURIComponent(`<!doctype html><meta charset="utf-8"><body style="margin:0;height:100vh;display:grid;place-items:center;background:#0a0a0a;color:#fff;font:14px system-ui,sans-serif">
+  <div style="text-align:center;max-width:640px;padding:24px"><div style="width:56px;height:56px;margin:0 auto 16px;border-radius:14px;background:#ff5fa2;display:grid;place-items:center;font:700 30px system-ui">T</div>
+  <div style="font-size:18px;font-weight:700;margin-bottom:8px">${title}</div><div style="color:#a1a1aa;white-space:pre-wrap;text-align:left">${body}</div>
+  ${retry ? `<p><a href="${ORIGIN}/desktop" style="display:inline-block;margin-top:16px;padding:9px 18px;border-radius:8px;background:#ff5fa2;color:#fff;text-decoration:none;font-weight:600">Thử lại</a></p>` : ""}</div></body>`);
+const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+const appLog = (line) => { try { fs.appendFileSync(path.join(app.getPath("userData"), "app.log"), `[${new Date().toISOString()}] ${line}\n`); } catch { /* bỏ qua */ } };
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1100, minHeight: 680, title: "Taylana", autoHideMenuBar: true, backgroundColor: "#0a0a0a",
     icon: path.join(__dirname, "icon.png"),
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: false, plugins: true },
   });
-  win.loadURL(`${ORIGIN}/desktop`);
+  win.loadURL(screen("Đang mở Taylana…", "Lần đầu mở có thể mất vài giây."));
+  const wc = win.webContents;
+  // trang không tải được → báo lỗi rõ ràng (thay vì màn hình đen) + ghi app.log
+  wc.on("did-fail-load", (_e, code, desc, url, main) => { if (!main || code === -3 || url.startsWith("data:")) return; appLog(`không tải được ${url}: ${code} ${desc}`); wc.loadURL(screen("Không mở được trang Bàn in", esc(`${desc} (${code})\n\n${tail()}\n\nNhật ký: ${app.getPath("userData")}`), true)); });
+  wc.on("render-process-gone", (_e, d) => { appLog(`trang bị dừng: ${d.reason}`); if (d.reason !== "clean-exit") wc.loadURL(screen("Trang bị dừng đột ngột", esc(`Lý do: ${d.reason}`), true)); });
+  wc.on("console-message", (_e, level, msg) => { if (level >= 3) appLog(`lỗi trang: ${msg}`); });
+  // F5 / Ctrl+R: tải lại · F12: công cụ kiểm tra lỗi
+  wc.on("before-input-event", (e, i) => {
+    if (i.type !== "keyDown") return;
+    if (i.key === "F5" || (i.control && i.key.toLowerCase() === "r")) { wc.reload(); e.preventDefault(); }
+    if (i.key === "F12") { wc.toggleDevTools(); e.preventDefault(); }
+  });
   win.webContents.setWindowOpenHandler(({ url }) => {
     // PDF (blob:) và trang trong app → cửa sổ con trong app; link ngoài → trình duyệt mặc định
     if (url.startsWith(ORIGIN) || url.startsWith("blob:") || url === "about:blank") return { action: "allow", overrideBrowserWindowOptions: { autoHideMenuBar: true, webPreferences: { plugins: true } } };
@@ -116,8 +137,9 @@ else {
   app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(async () => {
     allowDrive();
-    try { await startServer(); createWindow(); }
-    catch (e) { dialog.showErrorBox("Taylana", String((e && e.message) || e)); app.quit(); }
+    createWindow(); // hiện màn hình chờ ngay
+    try { await startServer(); win?.loadURL(`${ORIGIN}/desktop`); }
+    catch (e) { appLog(String((e && e.message) || e)); win?.loadURL(screen("Không khởi động được Taylana", esc(String((e && e.message) || e)), true)); }
   });
   app.on("window-all-closed", () => app.quit());
   app.on("before-quit", () => { if (server) server.kill(); });
